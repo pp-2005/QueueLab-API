@@ -4,6 +4,7 @@ import { requireAuth, requireAdmin } from '../middleware/auth.js'
 
 const router = Router()
 
+// ต้องมีตัวแปรนี้เพื่อให้ระบบไม่อ่านค่า undefined
 const bookingInclude = {
   slot: { include: { session: true } },
   user: { select: { id: true, name: true, studentId: true, email: true } },
@@ -18,84 +19,119 @@ router.get('/my', requireAuth, async (req, res) => {
       orderBy: { createdAt: 'desc' },
     })
     res.json(bookings)
-  } catch { res.status(500).json({ message: 'เกิดข้อผิดพลาด' }) }
+  } catch (err) { res.status(500).json({ message: 'เกิดข้อผิดพลาด' }) }
 })
 
-// POST /bookings
+// POST /bookings - แก้ไขให้ปลอดภัยและแจ้งเตือน Real-time
 router.post('/', requireAuth, async (req, res) => {
-  try {
-    const { slotId, chapter } = req.body
-    if (!slotId || !chapter) return res.status(400).json({ message: 'กรุณาระบุ slot และบทที่ต้องการตรวจ' })
-    if (chapter < 1 || chapter > 10) return res.status(400).json({ message: 'chapter ต้องอยู่ระหว่าง 1-10' })
+  const { slotId, chapter } = req.body
+  const userId = req.user.id
 
-    // เช็คว่า slot ว่างอยู่
-    const slot = await prisma.slot.findUnique({
-      where: { id: slotId },
-      include: { booking: true, session: true },
+  // 1. ตรวจสอบความครบถ้วนของข้อมูล
+  if (!slotId || !chapter) {
+    return res.status(400).json({ message: 'กรุณาระบุ slot และบทที่ต้องการตรวจ' })
+  }
+
+  try {
+    const newBooking = await prisma.$transaction(async (tx) => {
+      // 2. ตรวจสอบ Slot และ Session
+      const slot = await tx.slot.findUnique({
+        where: { id: slotId },
+        include: { booking: true, session: true },
+      })
+
+      if (!slot) throw new Error('NOT_FOUND')
+      if (!slot.session.isOpen) throw new Error('SESSION_CLOSED')
+      if (slot.booking && slot.booking.status !== 'CANCELLED') throw new Error('SLOT_OCCUPIED')
+
+      // 3. เช็คว่านักศึกษาไม่มีคิวบทนี้ค้างอยู่
+      const existing = await tx.booking.findFirst({
+        where: { userId, chapter, status: 'PENDING' },
+      })
+      if (existing) throw new Error('ALREADY_PENDING')
+
+      // 4. ล้างที่จองเก่า (ถ้ามี)
+      if (slot.booking) {
+        await tx.booking.delete({ where: { id: slot.booking.id } })
+      }
+
+      // 5. สร้างการจองใหม่
+      return await tx.booking.create({
+        data: { slotId, userId, chapter },
+        include: bookingInclude, // ใช้ตัวแปร include ที่ประกาศไว้ด้านบน
+      })
     })
-    if (!slot) return res.status(404).json({ message: 'ไม่พบ slot' })
-    if (!slot.session.isOpen) return res.status(400).json({ message: 'รอบนี้ปิดรับจองแล้ว' })
-    if (slot.booking && slot.booking.status !== 'CANCELLED') {
-      return res.status(409).json({ message: 'slot นี้ถูกจองแล้ว' })
+
+    // แจ้งเตือน Real-time
+    req.io.to(`session:${newBooking.slot.sessionId}`).emit('booking:created')
+    res.status(201).json(newBooking)
+
+  } catch (err) {
+    if (err.code === 'P2002') return res.status(409).json({ message: 'คิวนี้ถูกจองไปแล้ว' })
+    
+    const errorMessages = {
+      'NOT_FOUND': 'ไม่พบ slot',
+      'SESSION_CLOSED': 'รอบนี้ปิดรับจองแล้ว',
+      'SLOT_OCCUPIED': 'คิวนี้ถูกจองตัดหน้าไปแล้ว',
+      'ALREADY_PENDING': `คุณมีคิวบทที่ ${chapter} ที่รอตรวจอยู่แล้ว`
+    }
+    
+    const status = err.message === 'NOT_FOUND' ? 404 : 409
+    if (errorMessages[err.message]) {
+        return res.status(status).json({ message: errorMessages[err.message] })
     }
 
-    // เช็คว่านักศึกษาไม่มีการจอง chapter นี้อยู่แล้ว (PENDING)
-    const existing = await prisma.booking.findFirst({
-      where: { userId: req.user.id, chapter, status: 'PENDING' },
-    })
-    if (existing) return res.status(409).json({ message: `คุณมีคิวบทที่ ${chapter} อยู่แล้ว` })
-
-    const booking = await prisma.booking.create({
-      data: { slotId, userId: req.user.id, chapter },
-      include: bookingInclude,
-    })
-    res.status(201).json(booking)
-  } catch (err) { console.error(err); res.status(500).json({ message: 'เกิดข้อผิดพลาด' }) }
+    console.error('Booking Error:', err)
+    res.status(500).json({ message: 'เกิดข้อผิดพลาดในการจอง' })
+  }
 })
 
-// DELETE /bookings/:id  (cancel)
+// DELETE /bookings/:id
 router.delete('/:id', requireAuth, async (req, res) => {
   try {
-    const booking = await prisma.booking.findUnique({ where: { id: req.params.id } })
+    const booking = await prisma.booking.findUnique({ 
+        where: { id: req.params.id },
+        include: { slot: true } 
+    })
+    
     if (!booking) return res.status(404).json({ message: 'ไม่พบการจอง' })
     if (booking.userId !== req.user.id && req.user.role !== 'ADMIN') {
       return res.status(403).json({ message: 'ไม่มีสิทธิ์' })
     }
-    const updated = await prisma.booking.update({
-      where: { id: req.params.id },
-      data: { status: 'CANCELLED' },
-      include: bookingInclude,
-    })
-    res.json(updated)
-  } catch { res.status(500).json({ message: 'เกิดข้อผิดพลาด' }) }
+
+    await prisma.booking.delete({ where: { id: req.params.id } })
+    
+    // แจ้งเตือนเพื่อนคนอื่นว่าคิวว่างแล้ว
+    req.io.to(`session:${booking.slot.sessionId}`).emit('booking:cancelled')
+    
+    res.json({ message: 'ยกเลิกการจองแล้ว' })
+  } catch (err) { res.status(500).json({ message: 'เกิดข้อผิดพลาด' }) }
 })
 
-// PATCH /bookings/:id/status  (admin)
-router.patch('/:id/status', requireAuth, requireAdmin, async (req, res) => {
-  try {
-    const { status } = req.body
-    const data = { status }
-    if (status === 'CHECKED') data.checkedAt = new Date()
-    const booking = await prisma.booking.update({
-      where: { id: req.params.id }, data,
-      include: bookingInclude,
-    })
-    res.json(booking)
-  } catch { res.status(500).json({ message: 'เกิดข้อผิดพลาด' }) }
-})
-
-// PATCH /bookings/:id/score  (admin)
+// PATCH /bookings/:id/score - ให้คะแนนได้แน่นอน
 router.patch('/:id/score', requireAuth, requireAdmin, async (req, res) => {
   try {
     const { score, feedback } = req.body
-    const data = { score: Math.min(10, Math.max(0, Number(score))), status: 'CHECKED', checkedAt: new Date() }
-    if (feedback) data.feedback = feedback
-    const booking = await prisma.booking.update({
-      where: { id: req.params.id }, data,
+    
+    const updated = await prisma.booking.update({
+      where: { id: req.params.id },
+      data: {
+        score: Math.min(10, Math.max(0, Number(score))),
+        status: 'CHECKED',
+        checkedAt: new Date(),
+        feedback: feedback || null
+      },
       include: bookingInclude,
     })
-    res.json(booking)
-  } catch { res.status(500).json({ message: 'เกิดข้อผิดพลาด' }) }
+    
+    // ส่ง Socket เพื่อให้หน้าจอฝั่งนักศึกษาอัปเดตคะแนนทันที
+    req.io.emit('booking:statusChanged', updated)
+    
+    res.json(updated)
+  } catch (err) { 
+    console.error(err)
+    res.status(500).json({ message: 'ไม่สามารถให้คะแนนได้' }) 
+  }
 })
 
 export default router

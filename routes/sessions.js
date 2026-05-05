@@ -17,19 +17,26 @@ const sessionInclude = {
   },
 }
 
-// auto-close session ถ้าเลยเวลา slot สุดท้ายหรือเต็มทุก slot
+async function attachCreatorName(sessions) {
+  const userIds = [...new Set(sessions.map(s => s.createdBy))]
+  const users = await prisma.user.findMany({
+    where: { id: { in: userIds } },
+    select: { id: true, name: true },
+  })
+  const userMap = Object.fromEntries(users.map(u => [u.id, u.name]))
+  return sessions.map(s => ({ ...s, createdByName: userMap[s.createdBy] ?? '' }))
+}
+
 async function autoCloseIfNeeded(sessionId) {
   const session = await prisma.session.findUnique({
     where: { id: sessionId },
     include: { slots: { include: { booking: true } } },
   })
   if (!session || !session.isOpen) return
-
   const now = new Date()
   const lastSlot = session.slots[session.slots.length - 1]
   const allBooked = session.slots.every(sl => sl.booking && sl.booking.status !== 'CANCELLED')
-  const timeOver = lastSlot && new Date(lastSlot.endTime) < now
-
+  const timeOver  = lastSlot && new Date(lastSlot.endTime) < now
   if (allBooked || timeOver) {
     await prisma.session.update({ where: { id: sessionId }, data: { isOpen: false } })
   }
@@ -42,15 +49,7 @@ router.get('/', requireAuth, async (req, res) => {
       orderBy: { date: 'desc' },
       include: sessionInclude,
     })
-    // attach createdByName
-    const userIds = [...new Set(sessions.map(s => s.createdBy))]
-    const users = await prisma.user.findMany({
-      where: { id: { in: userIds } },
-      select: { id: true, name: true },
-    })
-    const userMap = Object.fromEntries(users.map(u => [u.id, u.name]))
-    const result = sessions.map(s => ({ ...s, createdByName: userMap[s.createdBy] ?? '' }))
-    res.json(result)
+    res.json(await attachCreatorName(sessions))
   } catch (err) { console.error(err); res.status(500).json({ message: 'เกิดข้อผิดพลาด' }) }
 })
 
@@ -72,17 +71,41 @@ router.get('/:id', requireAuth, async (req, res) => {
 router.post('/', requireAuth, requireAdmin, async (req, res) => {
   try {
     const { date, startTime, totalSlots, slotMinutes = 5 } = req.body
-    if (!date || !startTime || !totalSlots) return res.status(400).json({ message: 'กรุณากรอกข้อมูลให้ครบ' })
-
-    // สร้าง title อัตโนมัติจากวันที่
-    const dateObj = new Date(date)
-    const title = dateObj.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+    if (!date || !startTime || !totalSlots) {
+      return res.status(400).json({ message: 'กรุณากรอกข้อมูลให้ครบ' })
+    }
 
     const [h, m] = startTime.split(':').map(Number)
+    const firstStart = new Date(date)
+    firstStart.setHours(h, m, 0, 0)
+    const lastEnd = new Date(firstStart.getTime() + totalSlots * slotMinutes * 60000)
+
+    // เช็ค overlap กับ session อื่นในวันเดียวกัน
+    const dayStart = new Date(date)
+    dayStart.setHours(0, 0, 0, 0)
+    const dayEnd = new Date(date)
+    dayEnd.setHours(23, 59, 59, 999)
+
+    const overlap = await prisma.slot.findFirst({
+      where: {
+        startTime: { lt: lastEnd },
+        endTime:   { gt: firstStart },
+        session: {
+          date: { gte: dayStart, lte: dayEnd },
+        },
+      },
+    })
+    if (overlap) {
+      return res.status(409).json({ message: 'ช่วงเวลานี้ซ้อนกับรอบที่มีอยู่แล้ว กรุณาเลือกเวลาอื่น' })
+    }
+
+    const title = new Date(date).toLocaleDateString('th-TH', {
+      weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+    })
+
     const slots = Array.from({ length: totalSlots }, (_, i) => {
-      const start = new Date(date)
-      start.setHours(h, m + i * slotMinutes, 0, 0)
-      const end = new Date(start.getTime() + slotMinutes * 60000)
+      const start = new Date(firstStart.getTime() + i * slotMinutes * 60000)
+      const end   = new Date(start.getTime() + slotMinutes * 60000)
       return { queueNumber: i + 1, startTime: start, endTime: end }
     })
 
