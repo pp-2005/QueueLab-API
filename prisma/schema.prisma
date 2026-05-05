@@ -54,8 +54,8 @@ model Booking {
   id        String        @id @default(cuid())
   slotId    String        @unique @map("slot_id")
   userId    String        @map("user_id")
+  chapter   Int
   status    BookingStatus @default(PENDING)
-  note      String?
   score     Int?
   feedback  String?
   checkedAt DateTime?     @map("checked_at")
