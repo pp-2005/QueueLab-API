@@ -134,4 +134,33 @@ router.patch('/:id/score', requireAuth, requireAdmin, async (req, res) => {
   }
 })
 
+// ตรวจสอบว่า URL ตรงกับที่เรียกจาก Frontend ( /bookings/:id/skip )
+router.patch('/:id/skip', requireAuth, requireAdmin, async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const updated = await prisma.booking.update({
+      where: { id: id },
+      data: {
+        status: 'SKIPPED',
+        checkedAt: new Date(),
+      },
+      include: { 
+        slot: { include: { session: true } },
+        user: { select: { name: true, studentId: true } }
+      },
+    });
+
+    // ส่ง Socket แจ้งเตือนคนอื่นใน Session เดียวกัน
+    if (req.io) {
+      req.io.to(`session:${updated.slot.sessionId}`).emit('booking:statusChanged', updated);
+    }
+
+    res.json(updated);
+  } catch (err) {
+    console.error('Skip Error:', err);
+    res.status(500).json({ message: 'ไม่สามารถข้ามคิวได้' });
+  }
+});
+
 export default router
