@@ -13,27 +13,82 @@ const adapter = new PrismaPg(pool)
 const prisma = new PrismaClient({ adapter })
 
 async function main() {
-  const hashed = await bcrypt.hash('***REMOVED***', 10)
-
   const admin = await prisma.user.upsert({
     where: { email: '***REMOVED***' },
     update: {},
     create: {
       studentId: '***REMOVED***',
-      name: '***REMOVED***',
+      name: 'T-***REMOVED***',
       email: '***REMOVED***',
-      password: hashed,
+      password: await bcrypt.hash('***REMOVED***', 10),
       role: 'ADMIN',
     },
   })
 
-  console.log('Seeded admin:', admin.email)
-  console.log('Login: ***REMOVED*** / ***REMOVED***')
+  const admin2 = await prisma.user.upsert({
+    where: { email: '***REMOVED***' },
+    update: {},
+    create: {
+      studentId: 'TA',
+      name: '***REMOVED***',
+      email: '***REMOVED***',
+      password: await bcrypt.hash('***REMOVED***', 10),
+      role: 'ADMIN',
+    },
+  })
+
+  const admin3 = await prisma.user.upsert({
+    where: { email: '***REMOVED***' },
+    update: {},
+    create: {
+      studentId: 'TA',
+      name: '***REMOVED***',
+        email: '***REMOVED***',
+        password: await bcrypt.hash('***REMOVED***', 10),
+        role: 'ADMIN',
+      },
+  })
+
+  const admin4 = await prisma.user.upsert({
+    where: { email: '***REMOVED***' },
+    update: {},
+    create: {
+      studentId: 'TA',
+      name: '***REMOVED***',
+      email: '***REMOVED***',
+      password: await bcrypt.hash('***REMOVED***', 10),
+      role: 'ADMIN',
+    },
+  })
+
+  const admin5 = await prisma.user.upsert({
+    where: { email: '***REMOVED***' },
+    update: {},
+    create: {
+      studentId: 'TA',
+      name: '***REMOVED***',
+      email: '***REMOVED***',
+      password: await bcrypt.hash('***REMOVED***', 10),
+      role: 'ADMIN',
+    },
+  })
+
+  const admin6 = await prisma.user.upsert({  
+    where: { email: '***REMOVED***' },
+    update: {},
+    create: {
+      studentId: 'TA',
+      name: '***REMOVED***',
+      email: '***REMOVED***',
+      password: await bcrypt.hash('***REMOVED***', 10),
+      role: 'ADMIN',
+    },
+  })
 }
 
 main()
   .catch(console.error)
   .finally(async () => {
     await prisma.$disconnect()
-    await pool.end() // ปิด pool เมื่อ seed เสร็จ
+    await pool.end() // close connection pool when done
   })
