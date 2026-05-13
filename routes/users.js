@@ -91,7 +91,7 @@ router.post('/bulk', requireAuth, requireAdmin, async (req, res) => {
 })
 
 // PATCH /users/:id
-router.patch('/:id', requireAuth, requireAdmin, async (req, res) => {
+router.patch('/:id', requireAuth, async (req, res) => {
   try {
     const { name, email, role, isActive, password, group } = req.body
     const data = {}
