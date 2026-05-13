@@ -28,7 +28,7 @@ async function main() {
     where: { email: '***REMOVED***' },
     update: {},
     create: {
-      studentId: 'TA',
+      studentId: '***REMOVED***',
       name: '***REMOVED***',
       email: '***REMOVED***',
       password: await bcrypt.hash('***REMOVED***', 10),
@@ -40,19 +40,19 @@ async function main() {
     where: { email: '***REMOVED***' },
     update: {},
     create: {
-      studentId: 'TA',
+      studentId: '***REMOVED***',
       name: '***REMOVED***',
-        email: '***REMOVED***',
-        password: await bcrypt.hash('***REMOVED***', 10),
-        role: 'ADMIN',
-      },
+      email: '***REMOVED***',
+      password: await bcrypt.hash('***REMOVED***', 10),
+      role: 'ADMIN',
+    },
   })
 
   const admin4 = await prisma.user.upsert({
     where: { email: '***REMOVED***' },
     update: {},
     create: {
-      studentId: 'TA',
+      studentId: '***REMOVED***',
       name: '***REMOVED***',
       email: '***REMOVED***',
       password: await bcrypt.hash('***REMOVED***', 10),
@@ -64,7 +64,7 @@ async function main() {
     where: { email: '***REMOVED***' },
     update: {},
     create: {
-      studentId: 'TA',
+      studentId: '***REMOVED***',
       name: '***REMOVED***',
       email: '***REMOVED***',
       password: await bcrypt.hash('***REMOVED***', 10),
@@ -76,7 +76,7 @@ async function main() {
     where: { email: '***REMOVED***' },
     update: {},
     create: {
-      studentId: 'TA',
+      studentId: '***REMOVED***',
       name: '***REMOVED***',
       email: '***REMOVED***',
       password: await bcrypt.hash('***REMOVED***', 10),
