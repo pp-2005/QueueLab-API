@@ -10,7 +10,7 @@ const scoreInclude = {
   student:  { select: { id: true, name: true, studentId: true } },
 }
 
-// POST /scores — ให้คะแนนตรง (ไม่ผ่านคิว)
+// POST /scores — give direct score
 router.post('/', requireAuth, requireAdmin, async (req, res) => {
   try {
     const { studentId, chapter, score, feedback } = req.body
@@ -21,14 +21,14 @@ router.post('/', requireAuth, requireAdmin, async (req, res) => {
     const chapNum = Number(chapter)
     const scoreVal = Math.min(10, Math.max(0, Number(score)))
 
-    // ค้นหาว่ามีคะแนนบทนี้ของนักศึกษาคนนี้หรือยัง
+    // check if score exists
     const existingScore = await prisma.score.findFirst({
       where: { studentId, chapter: chapNum }
     })
 
     let result
     if (existingScore) {
-      // ถ้ามีแล้วให้ Update
+      // Update
       result = await prisma.score.update({
         where: { id: existingScore.id },
         data: { 
@@ -39,7 +39,7 @@ router.post('/', requireAuth, requireAdmin, async (req, res) => {
         include: scoreInclude,
       })
     } else {
-      // ถ้ายังไม่มีให้ Create
+      // Create
       result = await prisma.score.create({
         data: {
           studentId,
@@ -60,7 +60,7 @@ router.post('/', requireAuth, requireAdmin, async (req, res) => {
   }
 })
 
-// POST /scores/from-queue/:queueId — ให้คะแนนจากคิว (upsert: update ถ้ามีอยู่แล้ว)
+// POST /scores/from-queue/:queueId — give score from queue
 router.post('/from-queue/:queueId', requireAuth, requireAdmin, async (req, res) => {
   try {
     const { score, feedback } = req.body
@@ -75,7 +75,7 @@ router.post('/from-queue/:queueId', requireAuth, requireAdmin, async (req, res) 
     const clampedScore = Math.min(10, Math.max(0, Number(score)))
 
     const result = await prisma.$transaction(async (tx) => {
-      // upsert: ถ้ามี Score ที่ผูกกับ queueEntry นี้อยู่แล้ว ให้ update, ถ้าไม่มีให้ create
+
       const existing = await tx.score.findFirst({
         where: { queueEntryId: entry.id },
       })
@@ -86,7 +86,8 @@ router.post('/from-queue/:queueId', requireAuth, requireAdmin, async (req, res) 
             data: {
               score:     clampedScore,
               feedback:  feedback || null,
-              gradedById: req.user.id,  // อัปเดต gradedBy เป็นคนที่แก้ล่าสุด
+              gradedById: req.user.id,  // update who graded it
+              updatedAt: new Date(),    // update timestamp
             },
             include: scoreInclude,
           })
@@ -102,7 +103,7 @@ router.post('/from-queue/:queueId', requireAuth, requireAdmin, async (req, res) 
             include: scoreInclude,
           })
 
-      // mark queue DONE (idempotent — ถ้า DONE อยู่แล้วก็ไม่เป็นไร)
+      // mark queue DONE
       const updatedQueue = await tx.queueEntry.update({
         where: { id: entry.id },
         data:  { status: 'DONE', doneAt: new Date() },
@@ -112,12 +113,12 @@ router.post('/from-queue/:queueId', requireAuth, requireAdmin, async (req, res) 
       return { saved, updatedQueue }
     })
 
-    // บอก session ว่าคิวนี้ DONE
+    // tell TA dashboard that queue status changed
     req.io.to(`session:${entry.sessionId}`).emit('queue:statusChanged', {
       sessionId: entry.sessionId,
       queue: result.updatedQueue,
     })
-    // บอก นศ. ว่าคะแนนออกแล้ว
+    // tell student dashboard that score was issued
     req.io.emit('score:issued', { studentId: entry.userId, score: result.saved })
 
     res.status(201).json(result.saved)
@@ -151,7 +152,7 @@ router.get('/student/:studentId', requireAuth, requireAdmin, async (req, res) =>
   } catch { res.status(500).json({ message: 'เกิดข้อผิดพลาด' }) }
 })
 
-// PATCH /scores/:id — แก้คะแนนโดยตรง
+// PATCH /scores/:id — edit score or feedback
 router.patch('/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
     const { score, feedback } = req.body

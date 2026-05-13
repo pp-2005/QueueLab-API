@@ -44,7 +44,7 @@ router.get('/', requireAuth, requireAdmin, async (req, res) => {
   } catch { res.status(500).json({ message: 'เกิดข้อผิดพลาด' }) }
 })
 
-// GET /sessions/open  ← ต้องอยู่ก่อน /:id
+// GET /sessions/open 
 router.get('/open', requireAuth, async (req, res) => {
   try {
     const session = await prisma.session.findFirst({
