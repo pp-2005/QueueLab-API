@@ -46,12 +46,12 @@ router.get('/:studentId/scores', requireAuth, requireAdmin, async (req, res) => 
   try {
     const user = await prisma.user.findFirst({ where: { studentId: req.params.studentId } })
     if (!user) return res.status(404).json({ message: 'ไม่พบนักศึกษา' })
-    const bookings = await prisma.booking.findMany({
-      where: { userId: user.id, status: { in: ['CHECKED', 'PENDING'] } },
-      include: { slot: { include: { session: true } } },
-      orderBy: { createdAt: 'asc' },
+    const scores = await prisma.score.findMany({
+      where: { studentId: user.id },
+      include: { gradedBy: { select: { name: true } } },
+      orderBy: { gradedAt: 'asc' },
     })
-    res.json(bookings)
+    res.json(scores)
   } catch { res.status(500).json({ message: 'เกิดข้อผิดพลาด' }) }
 })
 
