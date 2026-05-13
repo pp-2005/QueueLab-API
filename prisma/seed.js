@@ -6,7 +6,6 @@ import bcrypt from 'bcryptjs'
 
 const { Pool } = pg
 
-// แก้ไขการตั้งค่าส่วนนี้
 const connectionString = process.env.DATABASE_URL
 const pool = new Pool({ connectionString })
 const adapter = new PrismaPg(pool)
