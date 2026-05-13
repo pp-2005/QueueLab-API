@@ -51,27 +51,4 @@ router.get('/me', async (req, res) => {
   }
 })
 
-// POST /auth/setup — สร้าง admin คนแรก (ใช้ได้เฉพาะตอนยังไม่มี admin ในระบบ)
-router.post('/setup', async (req, res) => {
-  try {
-    const adminCount = await prisma.user.count({ where: { role: 'ADMIN' } })
-    if (adminCount > 0) {
-      return res.status(403).json({ message: 'มี Admin อยู่แล้ว ไม่สามารถใช้ route นี้ได้' })
-    }
-    const { studentId, name, email, password } = req.body
-    if (!studentId || !name || !email || !password) {
-      return res.status(400).json({ message: 'กรุณากรอกข้อมูลให้ครบ' })
-    }
-    const hashed = await bcrypt.hash(password, 10)
-    const user = await prisma.user.create({
-      data: { studentId, name, email: email.toLowerCase(), password: hashed, role: 'ADMIN', group: 'admin' },
-      select: { id: true, studentId: true, name: true, email: true, role: true },
-    })
-    res.status(201).json({ message: 'สร้าง Admin สำเร็จ', user })
-  } catch (err) {
-    console.error(err)
-    res.status(500).json({ message: 'เกิดข้อผิดพลาด' })
-  }
-})
-
 export default router
