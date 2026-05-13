@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "nodemon index.js",
-    "build": "npx --yes prisma generate && npx --yes prisma migrate deploy",
+    "build": "chmod +x node_modules/.bin/prisma && node_modules/.bin/prisma generate && node_modules/.bin/prisma migrate deploy",
     "start": "node index.js",
     "db:push": "prisma db push",
     "db:studio": "prisma studio",
