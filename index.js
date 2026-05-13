@@ -26,12 +26,16 @@ app.use((req, _res, next) => { req.io = io; next() })
 import authRoutes from './routes/auth.js'
 import userRoutes from './routes/users.js'
 import sessionRoutes from './routes/sessions.js'
-import bookingRoutes from './routes/bookings.js'
+// import bookingRoutes from './routes/bookings.js'
+import queueRoutes from './routes/queues.js'
+import scoreRoutes from './routes/scores.js'
 
+app.use('/api/queue', queueRoutes)
+app.use('/api/scores', scoreRoutes)
 app.use('/api/auth', authRoutes)
 app.use('/api/users', userRoutes)
 app.use('/api/sessions', sessionRoutes)
-app.use('/api/bookings', bookingRoutes)
+// app.use('/api/bookings', bookingRoutes)
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }))
 
