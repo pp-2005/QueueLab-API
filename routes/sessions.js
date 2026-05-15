@@ -88,11 +88,20 @@ router.get('/:id', requireAuth, async (req, res) => {
 // PATCH /sessions/:id/close
 router.patch('/:id/close', requireAuth, requireAdmin, async (req, res) => {
   try {
+    await prisma.queue.updateMany({
+      where: {
+        sessionId: req.params.id,
+        status: { in: ['WAITING', 'CALLED'] },
+      },
+      data: { status: 'CANCELLED' },
+    })
+
     const session = await prisma.session.update({
       where: { id: req.params.id },
       data: { isOpen: false },
       include: sessionInclude,
     })
+
     req.io.emit('session:closed', session)
     res.json(session)
   } catch { res.status(404).json({ message: 'ไม่พบ session' }) }
