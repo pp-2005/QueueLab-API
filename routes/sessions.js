@@ -88,6 +88,8 @@ router.get('/:id', requireAuth, async (req, res) => {
 // PATCH /sessions/:id/close
 router.patch('/:id/close', requireAuth, requireAdmin, async (req, res) => {
   console.log('hit close route', req.params.id)
+  console.log('prisma type:', typeof prisma)
+  console.log('prisma.queue:', prisma?.queue) 
   try {
     await prisma.queue.updateMany({
       where: {
