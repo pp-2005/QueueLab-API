@@ -89,9 +89,9 @@ router.get('/:id', requireAuth, async (req, res) => {
 router.patch('/:id/close', requireAuth, requireAdmin, async (req, res) => {
   console.log('hit close route', req.params.id)
   console.log('prisma type:', typeof prisma)
-  console.log('prisma.queue:', prisma?.queue) 
+  console.log('prisma.queueEntry:', prisma?.queueEntry) 
   try {
-    await prisma.queue.updateMany({
+    await prisma.queueEntry.updateMany({
       where: {
         sessionId: req.params.id,
         status: { in: ['WAITING', 'CALLED'] },
