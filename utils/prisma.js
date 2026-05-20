@@ -15,4 +15,6 @@ const adapter = new PrismaPg(pool)
 // 3. สร้าง Prisma Client
 const prisma = new PrismaClient({ adapter })
 
+console.log('prisma instance created:', !!prisma)
+
 export default prisma
