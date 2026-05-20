@@ -105,8 +105,10 @@ router.patch('/:id/close', requireAuth, requireAdmin, async (req, res) => {
 
     req.io.emit('session:closed', session)
     res.json(session)
-  } catch { res.status(404).json({ message: 'ไม่พบ session' }) }
-})
+  } catch (err) {
+    console.error('close error:', err.message)
+    res.status(500).json({ message: err.message })
+  }})
 
 // DELETE /sessions/:id
 router.delete('/:id', requireAuth, requireAdmin, async (req, res) => {
