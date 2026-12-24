@@ -11,83 +11,51 @@ const pool = new Pool({ connectionString })
 const adapter = new PrismaPg(pool)
 const prisma = new PrismaClient({ adapter })
 
+// สร้าง ADMIN จากค่าที่ตั้งใน .env เท่านั้น — ไม่มีรหัสผ่าน hard-code ในไฟล์
+// ต้องตั้ง SEED_ADMIN_EMAIL และ SEED_ADMIN_PASSWORD ก่อนรัน `npm run db:seed`
 async function main() {
-  const admin = await prisma.user.upsert({
-    where: { email: '***REMOVED***' },
-    update: {},
-    create: {
-      studentId: '***REMOVED***',
-      name: 'T-***REMOVED***',
-      email: '***REMOVED***',
-      password: await bcrypt.hash('***REMOVED***', 10),
-      role: 'ADMIN',
-    },
-  })
+  const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase()
+  const password = process.env.SEED_ADMIN_PASSWORD
+  const name = process.env.SEED_ADMIN_NAME?.trim() || 'Admin'
+  const studentId = process.env.SEED_ADMIN_STUDENT_ID?.trim() || 'admin'
 
-  const admin2 = await prisma.user.upsert({
-    where: { email: '***REMOVED***' },
-    update: {},
-    create: {
-      studentId: '***REMOVED***',
-      name: '***REMOVED***',
-      email: '***REMOVED***',
-      password: await bcrypt.hash('***REMOVED***', 10),
-      role: 'ADMIN',
-    },
-  })
+  if (!email || !password) {
+    console.log('ข้ามการ seed: ตั้ง SEED_ADMIN_EMAIL และ SEED_ADMIN_PASSWORD ใน .env ก่อน')
+    return
+  }
+  if (password.length < 8) {
+    throw new Error('SEED_ADMIN_PASSWORD ต้องยาวอย่างน้อย 8 ตัวอักษร')
+  }
 
-  const admin3 = await prisma.user.upsert({
-    where: { email: '***REMOVED***' },
-    update: {},
-    create: {
-      studentId: '***REMOVED***',
-      name: '***REMOVED***',
-      email: '***REMOVED***',
-      password: await bcrypt.hash('***REMOVED***', 10),
-      role: 'ADMIN',
-    },
-  })
+  const existing = await prisma.user.findUnique({ where: { email } })
+  if (existing) {
+    console.log(`มีผู้ใช้ ${email} อยู่แล้ว — ไม่แก้ไข`)
+    return
+  }
 
-  const admin4 = await prisma.user.upsert({
-    where: { email: '***REMOVED***' },
-    update: {},
-    create: {
-      studentId: '***REMOVED***',
-      name: '***REMOVED***',
-      email: '***REMOVED***',
-      password: await bcrypt.hash('***REMOVED***', 10),
-      role: 'ADMIN',
-    },
-  })
+  const idTaken = await prisma.user.findUnique({ where: { studentId } })
+  if (idTaken) {
+    throw new Error(`SEED_ADMIN_STUDENT_ID "${studentId}" ถูกใช้แล้ว`)
+  }
 
-  const admin5 = await prisma.user.upsert({
-    where: { email: '***REMOVED***' },
-    update: {},
-    create: {
-      studentId: '***REMOVED***',
-      name: '***REMOVED***',
-      email: '***REMOVED***',
-      password: await bcrypt.hash('***REMOVED***', 10),
+  await prisma.user.create({
+    data: {
+      studentId,
+      name,
+      email,
+      password: await bcrypt.hash(password, 10),
       role: 'ADMIN',
     },
   })
-
-  const admin6 = await prisma.user.upsert({  
-    where: { email: '***REMOVED***' },
-    update: {},
-    create: {
-      studentId: '***REMOVED***',
-      name: '***REMOVED***',
-      email: '***REMOVED***',
-      password: await bcrypt.hash('***REMOVED***', 10),
-      role: 'ADMIN',
-    },
-  })
+  console.log(`สร้าง ADMIN ${email} สำเร็จ`)
 }
 
 main()
-  .catch(console.error)
+  .catch((err) => {
+    console.error(err?.message ?? err)
+    process.exitCode = 1
+  })
   .finally(async () => {
     await prisma.$disconnect()
-    await pool.end() // close connection pool when done
+    await pool.end()
   })

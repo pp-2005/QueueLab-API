@@ -24,12 +24,8 @@ router.post('/', requireAuth, requireAdmin, async (req, res) => {
     req.io.emit('session:opened', session)
     res.status(201).json(session)
   } catch (err) {
-    console.error("FULL ERROR:", err); // Look at your Terminal for this!
-    res.status(500).json({ 
-      message: 'เกิดข้อผิดพลาด', 
-      error: err.message, // This will show you the exact error string in the browser
-      stack: err.stack    // This shows where it happened
-    })
+    console.error('create session error:', err)
+    res.status(500).json({ message: 'เกิดข้อผิดพลาด' })
   }
 })
 
@@ -79,6 +75,9 @@ router.get('/:id', requireAuth, async (req, res) => {
       },
     })
     if (!session) return res.status(404).json({ message: 'ไม่พบ session' })
+    if (req.user.role !== 'ADMIN' && !session.isOpen) {
+      return res.status(403).json({ message: 'ไม่มีสิทธิ์เข้าถึงเซสชันนี้' })
+    }
     res.json(session)
   } catch {
     res.status(500).json({ message: 'เกิดข้อผิดพลาด' })
@@ -87,9 +86,6 @@ router.get('/:id', requireAuth, async (req, res) => {
 
 // PATCH /sessions/:id/close
 router.patch('/:id/close', requireAuth, requireAdmin, async (req, res) => {
-  console.log('hit close route', req.params.id)
-  console.log('prisma type:', typeof prisma)
-  console.log('prisma.queueEntry:', prisma?.queueEntry) 
   try {
     await prisma.queueEntry.updateMany({
       where: {
@@ -109,8 +105,9 @@ router.patch('/:id/close', requireAuth, requireAdmin, async (req, res) => {
     res.json(session)
   } catch (err) {
     console.error('close error:', err.message)
-    res.status(500).json({ message: err.message })
-  }})
+    res.status(500).json({ message: 'เกิดข้อผิดพลาด' })
+  }
+})
 
 // DELETE /sessions/:id
 router.delete('/:id', requireAuth, requireAdmin, async (req, res) => {

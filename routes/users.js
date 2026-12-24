@@ -91,16 +91,35 @@ router.post('/bulk', requireAuth, requireAdmin, async (req, res) => {
 })
 
 // PATCH /users/:id
+// - ADMIN: แก้ไขผู้ใช้คนใดก็ได้ (รวม role / isActive / group)
+// - ผู้ใช้ทั่วไป: แก้ได้เฉพาะบัญชีตัวเอง และเฉพาะ name / email / password
 router.patch('/:id', requireAuth, async (req, res) => {
   try {
+    const isAdmin = req.user.role === 'ADMIN'
+    const isSelf = req.params.id === req.user.id
+    if (!isAdmin && !isSelf) {
+      return res.status(403).json({ message: 'ไม่มีสิทธิ์แก้ไขผู้ใช้คนอื่น' })
+    }
+
     const { name, email, role, isActive, password, group } = req.body
     const data = {}
     if (name) data.name = name
     if (email) data.email = email.toLowerCase()
-    if (role) data.role = role
-    if (typeof isActive === 'boolean') data.isActive = isActive
     if (password) data.password = await bcrypt.hash(password, 10)
-    if (group !== undefined) data.group = group || null
+
+    if (isAdmin) {
+      if (role) {
+        if (role !== 'ADMIN' && role !== 'STUDENT') {
+          return res.status(400).json({ message: 'role ไม่ถูกต้อง' })
+        }
+        data.role = role
+      }
+      if (typeof isActive === 'boolean') data.isActive = isActive
+      if (group !== undefined) data.group = group || null
+    } else if (role !== undefined || isActive !== undefined || group !== undefined) {
+      return res.status(403).json({ message: 'ไม่มีสิทธิ์แก้ไข role, isActive หรือ group' })
+    }
+
     const user = await prisma.user.update({
       where: { id: req.params.id }, data,
       select: { id: true, studentId: true, name: true, email: true, role: true, isActive: true, group: true },

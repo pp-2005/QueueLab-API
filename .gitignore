@@ -1,0 +1,11 @@
+# dependencies
+node_modules/
+
+# local env files (keep .env.example)
+.env
+.env.*
+!.env.example
+
+# build output / logs
+dist/
+*.log

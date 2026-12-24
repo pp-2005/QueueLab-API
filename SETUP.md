@@ -22,6 +22,13 @@ CLIENT_URL="http://localhost:5173"
 MAIL_USER=""
 MAIL_PASS=""
 MAIL_FROM=""
+
+# ADMIN คนแรกสำหรับ seed (ตั้งก่อนรัน npm run db:seed)
+# ใส่รหัสผ่านที่คาดเดายากอย่างน้อย 8 ตัวอักษรใน SEED_ADMIN_PASSWORD
+SEED_ADMIN_EMAIL="admin@example.com"
+SEED_ADMIN_PASSWORD=""
+SEED_ADMIN_NAME="Admin"
+SEED_ADMIN_STUDENT_ID="admin"
 ```
 
 ### วิธีรับ DATABASE_URL ฟรีจาก Supabase
@@ -35,10 +42,14 @@ npx prisma db push
 ```
 
 ## 4. สร้าง admin user เริ่มต้น
+
+ตั้งค่า `SEED_ADMIN_EMAIL` และ `SEED_ADMIN_PASSWORD` (อย่างน้อย 8 ตัวอักษร) ใน `.env` ก่อน (จะตั้ง `SEED_ADMIN_NAME` / `SEED_ADMIN_STUDENT_ID` ด้วยก็ได้) แล้วรัน:
+
 ```bash
-node prisma/seed.js
+npm run db:seed
 ```
-จะได้ account: `***REMOVED***` / `***REMOVED***`
+
+ถ้าไม่ตั้งตัวแปร seed ระบบจะข้ามการสร้างบัญชี — ไม่มีรหัสผ่านเริ่มต้นฝังอยู่ในโค้ดแล้ว
 
 ## 5. รัน server
 ```bash
