@@ -10,7 +10,7 @@ Backend ของ **QueueLab** — REST API + Socket.IO server สำหรั�
 
 > **Repo นี้เป็นเฉพาะ backend** — UI อยู่ใน [QueueLab-Web](https://github.com/pp-2005/QueueLab-Web)
 >
-> branch หลัก: `main` (HEAD `7ee3aa9` ตรงกับ `origin/main`)
+> branch หลัก: `main` — history ถูก rewrite เมื่อ 2026-12-25 (ลบ `node_modules` + redact ข้อมูลใน seed; ดู “ประวัติการพัฒนา” ด้านล่าง)
 
 ## ภาพรวมการทำงาน
 
@@ -267,41 +267,44 @@ Enums: `Role = ADMIN | STUDENT` · `QueueStatus = WAITING | CALLED | DONE | CANC
 - **ไม่ตรวจ deadline ฝั่ง server:** การเช็ก deadline และ “ต่อคิวได้ทีละบท” เป็น logic ของ frontend เท่านั้น
 - **JWT:** อายุ 7 วัน; ไม่มี refresh token/revocation; ผู้ใช้ต้อง `isActive: true` จึง login ได้
 
-## การแก้ไขความปลอดภัยล่าสุด (2026-12-25, local)
+## การแก้ไขความปลอดภัยล่าสุด (2026-12-25)
 
 - ลบรหัสผ่าน ADMIN ที่ hard-code ออกจาก `prisma/seed.js` — seed อ่านจาก `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_ADMIN_NAME`, `SEED_ADMIN_STUDENT_ID` และไม่มีค่าเริ่มต้นของรหัสผ่าน; `SETUP.md` ไม่แสดงบัญชี/รหัสผ่านเริ่มต้นอีก
 - `PATCH /api/users/:id` — เพิ่มการตรวจสิทธิ์: ผู้ใช้ทั่วไปแก้ได้เฉพาะบัญชีตัวเองและเฉพาะ `name`/`email`/`password`; การแก้ `role`/`isActive`/`group` ต้องเป็น `ADMIN`
 - `GET /api/sessions/:id` — `STUDENT` ดูได้เฉพาะเซสชันที่เปิดอยู่; เซสชันที่ปิดแล้วได้ `403` (ADMIN ยังดูได้ทุกเซสชัน)
 - ลบ `error`/`stack` ที่หลุดใน response ของ `POST /api/sessions` และเอา debug `console.log` ออก (`routes/sessions.js`, `utils/prisma.js`)
 - Untrack `node_modules/` (`git rm -r --cached node_modules`) + เพิ่ม `.gitignore` ที่มี `node_modules/`, `.env`, `.env.*`, `!.env.example` — ไฟล์ยังอยู่บนดิสก์และ `.env` ยังไม่ถูก track เหมือนเดิม
+- **History rewrite:** ลบ `node_modules/` ออกจากทุก commit และ redact รหัสผ่าน/ข้อมูลบัญชีเดิมใน `prisma/seed.js` ทุกเวอร์ชัน — hash ของทุก commit เปลี่ยน และ 3 commits ที่มีเฉพาะการเปลี่ยนแปลงของ `node_modules` ถูกตัดออก (ดู “ประวัติการพัฒนา” ด้านล่าง)
 
-> การแก้เหล่านี้อยู่ใน local commit (ยังไม่ push); ประวัติเดิมบน `origin/main` (`7ee3aa9`) ยังมีข้อมูลเก่าอยู่
+> การแก้เหล่านี้เผยแพร่บน `main` และ `dev` แล้ว ประวัติเดิมถูกแทนที่ด้วย rewritten history
 
 ## ข้อควรระวังและงานที่ควรทำต่อ
 
-- **ต้อง rotate รหัสผ่านที่เคยอยู่ใน seed:** แม้โค้ดปัจจุบันจะไม่มีรหัสผ่านแล้ว แต่ commit เก่าที่ push ขึ้น public repo แล้วยังมีรหัสผ่านเริ่มต้นของ ADMIN 6 บัญชีและบัญชีตัวอย่างใน `SETUP.md` — ต้องเปลี่ยนรหัสผ่านของบัญชีเหล่านั้นในฐานข้อมูลจริง (ถ้าเคย seed ไปแล้ว) ตรวจสอบประวัติการเข้าถึง และควรล้าง blob เหล่านั้นออกจาก git history (`git filter-repo` + force push) ถ้าต้องการให้หมดจริง
-- **`node_modules` ยังอยู่ใน git history:** 9,156 ไฟล์ (~386 MB) ตั้งแต่ commit `1d001b6`; การ untrack ใน commit ใหม่ไม่ได้ลบออกจากประวัติ — ต้อง rewrite history ถ้าต้องการลดขนาด repo บน GitHub
+- **ข้อมูลรับรองจาก seed เดิม:** history ปัจจุบัน redact แล้ว แต่ประวัติเดิมเคยอยู่บน public repo จึงควรเปลี่ยนรหัสผ่านของ ADMIN และบัญชีตัวอย่างที่เคย seed ในฐานข้อมูลจริง (ถ้าเคยใช้งาน) และตรวจสอบประวัติการเข้าถึง — history rewrite ใช้แทนการ rotate รหัสผ่านไม่ได้ และ GitHub อาจเก็บ object เก่าชั่วคราวหลัง force push
+- **`node_modules`:** ไม่ได้ถูก track ใน history ปัจจุบันแล้ว (`.git` เหลือ ~0.16 MB) — หลัง clone ให้รัน `npm install` ตามคู่มือด้านบน
 - **Socket.IO ไม่มี auth:** ต่อได้ทุก client และ `join:session` ได้ทุก session id (ยังไม่ได้แก้)
 - **`POST /api/users/bulk`:** ถ้าไม่ส่ง `password` จะใช้ `studentId` เป็นรหัสผ่านเริ่มต้น (เดาง่าย) และเป็น create-only — ควรบังคับนโยบายรหัสผ่านที่แข็งแรง
 - **ความไม่ตรงกันกับ frontend:** `POST /users/bulk` คืน `{ created, results, errors }` ไม่มี `updated` (แต่ UI แสดง `updated`), `GET /queue/my` คืนเฉพาะ `WAITING`/`CALLED` (UI มี logic สำหรับ `CANCELLED` ที่จะไม่ได้รับข้อมูล), `session:updated`/`session:deleted` ไม่ถูก emit
 - **ยังไม่มี automated tests, validation layer (เช่น zod), rate limiting** และไม่มี logging/monitoring ที่เป็นระบบ; ไม่มี refresh token/revocation (JWT อายุ 7 วัน)
 - **โค้ด legacy:** `utils/mail.js`, `utils/date.js` ไม่ได้ถูก import ในโค้ดปัจจุบัน (เป็นของโมเดล booking เดิม)
+
 ## ประวัติการพัฒนา (จาก `git log`)
 
-37 commits ตั้งแต่ 5–21 พ.ค. 2026 — ผู้พัฒนาหลัก pp-2005 (36 commits) และ Pitchaa (1 commit)
+`main` หลัง history rewrite (2026-12-25) มี 34 commits ยุค 5–21 พ.ค. 2026 + commits วันที่ 2026-12-25 — ผู้พัฒนาหลัก pp-2005 และ Pitchaa
 
 | ช่วงเวลา | Commit ตัวอย่าง | สรุป |
 | --- | --- | --- |
-| 5 พ.ค. 2026 | `1d001b6` … `db5e9bd` | เริ่มโปรเจกต์ Express + Prisma + PostgreSQL, `middleware/auth.js`, routes ของ auth/booking/session/user, `prisma/seed.js`, `.env.example`, `SETUP.md`; commit แรก track `node_modules` 9,155 ไฟล์; เพิ่ม `chapter`/`feedback` ให้ booking |
-| 6 พ.ค. 2026 | `93d517b`, `4fe3a7f` | เพิ่ม admin setup route ชั่วคราว + realtime notifications; เพิ่ม skip booking |
-| 13 พ.ค. 2026 | `e2d65ec` … `19d820a`, merge `80d6032` | **เปลี่ยน schema ใหม่:** `queue_entries` + `scores`, ลบ `routes/bookings.js`, เพิ่ม `routes/queues.js` และ `routes/scores.js`, อัปเดต sessions/users, seed ADMIN 6 คน, ลบ admin setup route; merge `dev` เข้า `main` |
-| 14 พ.ค. 2026 | `adfe594` … `a82fdcb` | ปรับ seed/migration config, build script; commit `a82fdcb` ปลด `requireAdmin` ของ `PATCH /users/:id` |
-| 15 พ.ค. 2026 | `1b73147`, `29fc050` | ปิด session → ยกเลิกคิว WAITING/CALLED + เพิ่ม logging |
-| 21 พ.ค. 2026 | `bd681fa` … `7ee3aa9` | refactor การ init Prisma client, ปรับ error handling ของ close route, debug logging, แก้ close route ให้ใช้ `queueEntry` (HEAD) |
+| 5 พ.ค. 2026 | `c9216fc` … `8ecb1c5` | เริ่มโปรเจกต์ Express + Prisma + PostgreSQL, `middleware/auth.js`, routes ของ auth/booking/session/user, `prisma/seed.js`, `.env.example`, `SETUP.md`; เพิ่ม `chapter`/`feedback` ให้ booking |
+| 6 พ.ค. 2026 | `fdbae81`, `011c99d` | เพิ่ม admin setup route ชั่วคราว + realtime notifications; เพิ่ม skip booking |
+| 13 พ.ค. 2026 | `61452be` … `0bbe441`, merge `6f6bde7` | **เปลี่ยน schema ใหม่:** `queue_entries` + `scores`, ลบ `routes/bookings.js`, เพิ่ม `routes/queues.js` และ `routes/scores.js`, อัปเดต sessions/users, seed ADMIN 6 คน, ลบ admin setup route; merge `dev` เข้า `main` |
+| 14 พ.ค. 2026 | `6cd5fab` … `cefd41d` | ปรับ seed/migration config, build script; commit `cefd41d` ปลด `requireAdmin` ของ `PATCH /users/:id` |
+| 15 พ.ค. 2026 | `e6ce15b`, `2d6107e` | ปิด session → ยกเลิกคิว WAITING/CALLED + เพิ่ม logging |
+| 21 พ.ค. 2026 | `799cb5d` … `2e795af` | refactor การ init Prisma client, ปรับ error handling ของ close route, debug logging, แก้ close route ให้ใช้ `queueEntry` |
+| 25 ธ.ค. 2026 | `0b9ead9` และ commit เอกสารถัดมา | README ใหม่, security hardening, history rewrite |
 
-- `main` (`7ee3aa9`) = `origin/main`; `dev` (`19d820a`) = `origin/dev` เป็น branch ที่ถูก merge เข้า main แล้วผ่าน `80d6032`
-- แนวคิดหลักของ commit รอบ 13 พ.ค. คือการย้ายจาก booking → queue + score (59310e5 feat: add queue management routes..., 65bb3d1 feat: implement scores management routes...)
-- 2026-12-25 (local, ยังไม่ push): README ใหม่ + security hardening — seed ใช้ env, จำกัด `PATCH /users/:id`, จำกัด `GET /sessions/:id` ของ STUDENT, ลบ debug/stack leak, untrack `node_modules` + เพิ่ม `.gitignore`
+- หลัง rewrite: `main` = `0b9ead9` + commit เอกสาร; `dev` = `0bbe441` (rewritten) และถูก merge เข้า `main` ผ่าน `6f6bde7`
+- **History rewrite 2026-12-25:** ลบ `node_modules` ออกจากทุก commit และ redact รหัสผ่าน/ข้อมูลบัญชีใน `prisma/seed.js` ทุกเวอร์ชัน — hash ของทุก commit เปลี่ยน; 3 commits เดิมที่มีการเปลี่ยนแปลงเฉพาะ `node_modules` กลายเป็นว่างและถูกตัดออก (เหลือ 34 commits ยุค พ.ค. จากเดิม 37)
+- แนวคิดหลักของ commit รอบ 13 พ.ค. คือการย้ายจาก booking → queue + score (`8549daa feat: add queue management routes...`, `f998d46 feat: implement scores management routes...`)
 
 ## การเชื่อมต่อกับ frontend
 
@@ -312,4 +315,4 @@ Enums: `Role = ADMIN | STUDENT` · `QueueStatus = WAITING | CALLED | DONE | CANC
 
 ---
 
-README นี้เรียบเรียงจากโค้ดและ `git log` ณ commit `7ee3aa9` (21 พ.ค. 2026) · อัปเดต security hardening 2026-12-25 (local, ยังไม่ push)
+README นี้เรียบเรียงจากโค้ดและ `git log` หลัง history rewrite 2026-12-25 · อัปเดตสถานะการเผยแพร่ 29 ธ.ค. 2026
