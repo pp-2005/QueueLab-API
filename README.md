@@ -6,114 +6,114 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1)
 ![Socket.IO](https://img.shields.io/badge/Socket.IO-4-010101)
 
-Backend ของ **QueueLab** — REST API + Socket.IO server สำหรับระบบจองคิวตรวจงานแล็บ: ล็อกอินด้วย JWT, จัดการผู้ใช้/กลุ่ม/เซสชัน, ต่อคิวรายบท, เรียกคิว, ให้คะแนน และส่งอัปเดตแบบเรียลไทม์ให้ frontend
+Backend for **QueueLab** — a REST API + Socket.IO server for a lab-assignment queue system: JWT authentication, user/group/session management, per-chapter queueing, calling queues, grading, and realtime updates to the frontend.
 
-> **Repo นี้เป็นเฉพาะ backend** — UI อยู่ใน [QueueLab-Web](https://github.com/pp-2005/QueueLab-Web)
+> **This repository contains the backend only** — the UI lives in [QueueLab-Web](https://github.com/pp-2005/QueueLab-Web).
 >
-> branch หลัก: `main` — history ถูก rewrite เมื่อ 2026-12-25 (ลบ `node_modules` + redact ข้อมูลใน seed; ดู “ประวัติการพัฒนา” ด้านล่าง)
+> Primary branch: `main` — the history was rewritten on 2026-12-25 (removed `node_modules` + redacted seed data; see "Development history" below).
 
-## ภาพรวมการทำงาน
+## How it works
 
-1. ผู้ใช้ส่ง `identifier` (รหัสนักศึกษา หรืออีเมล) + `password` ไปที่ `POST /api/auth/login` → ได้ JWT อายุ 7 วัน
-2. ทุก request ที่ต้องล็อกอินแนบ `Authorization: Bearer <token>`
-3. TA (role `ADMIN`) สร้าง **Session** → นักศึกษา (`STUDENT`) ต่อคิวรายบท → ได้ `queueNumber`
-4. TA เรียกคิว, ให้คะแนน (0–10 + feedback), คืนคิว (`uncall`), ยกเลิก หรือจบคิว
-5. การเปลี่ยนแปลงส่วนใหญ่ถูกส่งผ่าน Socket.IO ให้หน้าที่เปิดอยู่แล้วดึงข้อมูลใหม่จาก API
-6. ข้อมูลเก็บใน PostgreSQL ผ่าน Prisma (`users`, `sessions`, `queue_entries`, `scores`)
+1. A user sends `identifier` (student ID or email) + `password` to `POST /api/auth/login` → receives a JWT valid for 7 days.
+2. Every request that requires login includes `Authorization: Bearer <token>`.
+3. A TA (`ADMIN` role) creates a **Session** → a student (`STUDENT` role) queues for a chapter → receives a `queueNumber`.
+4. A TA calls the next queue, gives a grade (0–10 + feedback), recalls the queue (`uncall`), cancels it, or marks it done.
+5. Most changes are broadcast through Socket.IO; open pages then refetch data from the API.
+6. Data is stored in PostgreSQL through Prisma (`users`, `sessions`, `queue_entries`, `scores`).
 
-## ฟีเจอร์
+## Features
 
-- **Auth:** login ด้วยรหัสนักศึกษาหรืออีเมล, ตรวจรหัสผ่านด้วย bcrypt, ออก JWT (7 วัน), `GET /auth/me`
-- **Users & groups:** รายชื่อผู้ใช้, สร้างผู้ใช้, นำเข้าแบบ bulk, แก้ไข/ลบผู้ใช้, รายชื่อกลุ่ม, นักศึกษาในกลุ่ม, คะแนนรายบุคคล, แก้โปรไฟล์ด้วย `PATCH /users/:id`
-- **Sessions:** สร้าง/ดู/ลบเซสชัน, ดูเซสชันที่เปิดอยู่, ปิดเซสชัน (คิวที่ยัง active ถูกเปลี่ยนเป็น `CANCELLED`)
-- **Queue:** ต่อคิว, ดูคิวตัวเอง, ดูคิวทั้งเซสชัน, เรียก/คืน/จบ/ยกเลิก/ลบคิว; เลขคิวออกอัตโนมัติต่อเซสชัน
-- **Scores:** ให้คะแนนตรง, ให้คะแนนจากคิวแล้ว mark `DONE` พร้อมกัน, ดูคะแนนตัวเอง/รายคน, แก้/ลบคะแนน; คะแนนถูก clamp ที่ 0–10
-- **Realtime:** ประกาศ event ผ่าน Socket.IO เมื่อ session/queue/score เปลี่ยน
+- **Auth:** sign in with a student ID or email, verify passwords with bcrypt, issue a JWT (7 days), `GET /auth/me`.
+- **Users & groups:** list users, create users, bulk import, edit/delete users, list groups, list students in a group, per-student scores, edit profile with `PATCH /users/:id`.
+- **Sessions:** create/list/get/delete sessions, view open sessions, close a session (still-active queues become `CANCELLED`).
+- **Queue:** join a queue, view your own queues, view all queues in a session, call/recall/done/cancel/delete a queue; queue numbers are issued automatically per session.
+- **Scores:** grade directly, grade from a queue and mark it `DONE` atomically, view your own or another student's scores, update/delete scores; scores are clamped to 0–10.
+- **Realtime:** broadcast Socket.IO events when a session, queue, or score changes.
 
-## เทคโนโลยีที่ใช้
+## Tech stack
 
-| ด้าน | เทคโนโลยี |
+| Area | Technology |
 | --- | --- |
 | Runtime | Node.js 18+ (ES Modules, `"type": "module"`) |
 | HTTP | Express 4 |
-| Database | PostgreSQL ผ่าน Prisma 7 (`@prisma/client`, `@prisma/adapter-pg`, `pg`) |
+| Database | PostgreSQL via Prisma 7 (`@prisma/client`, `@prisma/adapter-pg`, `pg`) |
 | Auth | `jsonwebtoken`, `bcryptjs` |
-| Realtime | Socket.IO 4 บน HTTP server เดียวกัน |
+| Realtime | Socket.IO 4 on the same HTTP server |
 | Dev | `nodemon` |
-| Mail | `nodemailer` (helper เดิม ยังไม่ถูกเรียกใช้ในโค้ดปัจจุบัน) |
+| Mail | `nodemailer` (legacy helper, not called by the current code) |
 
-## เริ่มต้นใช้งาน
+## Getting started
 
-### สิ่งที่ต้องเตรียม
+### Prerequisites
 
-- **Node.js 18+** และ npm
-- **PostgreSQL** — ใช้ local หรือ project ฟรีของ Supabase ก็ได้
-- (ถ้าใช้คู่กับ UI) [QueueLab-Web](https://github.com/pp-2005/QueueLab-Web) รันที่ `http://localhost:5173`
+- **Node.js 18+** and npm
+- **PostgreSQL** — local or a free Supabase project both work
+- (When using the UI) [QueueLab-Web](https://github.com/pp-2005/QueueLab-Web) running at `http://localhost:5173`
 
-### ขั้นตอน
+### Steps
 
 ```bash
 git clone https://github.com/pp-2005/QueueLab-API.git
 cd QueueLab-API
 npm install
 
-# สร้าง .env จาก .env.example
+# Create .env from .env.example
 cp .env.example .env        # PowerShell: Copy-Item .env.example .env
 
-# แก้ค่า DATABASE_URL, JWT_SECRET, CLIENT_URL ใน .env ก่อน
-npm run db:push             # สร้าง tables จาก prisma/schema.prisma
-npm run db:seed             # สร้าง ADMIN จาก SEED_ADMIN_* ใน .env (ถ้าไม่ตั้งจะข้าม)
+# Edit DATABASE_URL, JWT_SECRET, and CLIENT_URL in .env first
+npm run db:push             # create tables from prisma/schema.prisma
+npm run db:seed             # create ADMIN from SEED_ADMIN_* in .env (skipped if unset)
 npm run dev                 # nodemon index.js
 ```
 
 - Server: <http://localhost:4000>
 - Health check: <http://localhost:4000/api/health> → `{ "ok": true }`
-- ดูรายละเอียดการตั้งค่าแบบเดิมได้ใน [SETUP.md](SETUP.md)
-- รันคู่กับ frontend: `cd QueueLab-Web && npm run dev` → เปิด <http://localhost:5173>
+- See [SETUP.md](SETUP.md) for the earlier setup details.
+- Run alongside the frontend: `cd QueueLab-Web && npm run dev` → open <http://localhost:5173>
 
-> **หมายเหตุเรื่อง seed:** `prisma/seed.js` ไม่มีรหัสผ่านฝังในโค้ดแล้ว — ต้องตั้ง `SEED_ADMIN_EMAIL` และ `SEED_ADMIN_PASSWORD` (อย่างน้อย 8 ตัวอักษร) ใน `.env` ก่อน ถ้าไม่ตั้งจะข้ามการ seed และรันซ้ำจะไม่แก้ไขบัญชีที่มีอยู่
+> **Seed note:** `prisma/seed.js` no longer embeds a password — set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` (at least 8 characters) in `.env` first. If they are not set, seeding is skipped; re-running the seed does not modify existing accounts.
 
-### ตัวแปรสภาพแวดล้อม
+### Environment variables
 
-| ตัวแปร | จำเป็น | ค่าเริ่มต้น / ตัวอย่าง | หน้าที่ |
+| Variable | Required | Default / example | Purpose |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | ใช่ | `postgresql://USER:PASSWORD@HOST:5432/queuelab` | PostgreSQL connection string — ใช้ใน `prisma.config.ts`, `utils/prisma.js`, `prisma/seed.js` |
-| `JWT_SECRET` | ใช่ | random string ยาว ๆ (เช่น 32+ ตัวอักษร) | ใช้ sign/verify JWT (`routes/auth.js`, `middleware/auth.js`) |
-| `PORT` | ไม่ | `4000` | พอร์ตของ HTTP + Socket.IO server |
-| `CLIENT_URL` | แนะนำ | `http://localhost:5173` | origin ของ frontend — ใช้เป็น CORS ของทั้ง Express และ Socket.IO |
-| `MAIL_USER` | ไม่ | — | helper เดิมของ nodemailer (ยังไม่ถูกเรียกใช้) |
-| `MAIL_PASS` | ไม่ | — | helper เดิมของ nodemailer (ยังไม่ถูกเรียกใช้) |
-| `MAIL_FROM` | ไม่ | — | helper เดิมของ nodemailer (ยังไม่ถูกเรียกใช้) |
-| `SEED_ADMIN_EMAIL` | ไม่ (ต้องตั้งเมื่อรัน seed) | — | อีเมลของ ADMIN ที่ `prisma/seed.js` จะสร้าง |
-| `SEED_ADMIN_PASSWORD` | ไม่ (ต้องตั้งเมื่อรัน seed) | — | รหัสผ่าน ADMIN (อย่างน้อย 8 ตัวอักษร) — ห้ามใช้ค่าจริงในไฟล์ที่ commit |
-| `SEED_ADMIN_NAME` | ไม่ | `Admin` | ชื่อที่แสดงของ ADMIN |
-| `SEED_ADMIN_STUDENT_ID` | ไม่ | `admin` | รหัสผู้ใช้ (`studentId`) ของ ADMIN — ต้องไม่ซ้ำกับที่มีอยู่ |
+| `DATABASE_URL` | Yes | `postgresql://USER:PASSWORD@HOST:5432/queuelab` | PostgreSQL connection string — used by `prisma.config.ts`, `utils/prisma.js`, `prisma/seed.js` |
+| `JWT_SECRET` | Yes | a long random string (e.g. 32+ characters) | Signs/verifies JWTs (`routes/auth.js`, `middleware/auth.js`) |
+| `PORT` | No | `4000` | Port of the HTTP + Socket.IO server |
+| `CLIENT_URL` | Recommended | `http://localhost:5173` | Frontend origin — used as the CORS origin for both Express and Socket.IO |
+| `MAIL_USER` | No | — | Legacy nodemailer helper (not called) |
+| `MAIL_PASS` | No | — | Legacy nodemailer helper (not called) |
+| `MAIL_FROM` | No | — | Legacy nodemailer helper (not called) |
+| `SEED_ADMIN_EMAIL` | No (required to run the seed) | — | Email of the ADMIN that `prisma/seed.js` will create |
+| `SEED_ADMIN_PASSWORD` | No (required to run the seed) | — | ADMIN password (at least 8 characters) — never use a real value in a committed file |
+| `SEED_ADMIN_NAME` | No | `Admin` | Display name of the ADMIN |
+| `SEED_ADMIN_STUDENT_ID` | No | `admin` | User identifier (`studentId`) of the ADMIN — must be unique |
 
-- `.env` อยู่ใน `.gitignore` — **ห้าม commit**; `.env.example` เป็นเพียงตัวอย่างที่มี placeholder
-- `CLIENT_URL` ต้องตรงกับ origin จริงของเว็บ (ไม่รวม path เช่น `/` หรือ `/api`) ไม่งั้นจะติด CORS
-- ถ้าไม่ตั้ง `CLIENT_URL` โค้ดจะ fallback เป็น `http://localhost:5173`
+- `.env` is listed in `.gitignore` — **never commit it**; `.env.example` only contains placeholders.
+- `CLIENT_URL` must match the web app's actual origin (no path such as `/` or `/api`), otherwise CORS will fail.
+- If `CLIENT_URL` is unset, the code falls back to `http://localhost:5173`.
 
 ### Scripts
 
-| คำสั่ง | ทำอะไร |
+| Command | What it does |
 | --- | --- |
-| `npm run dev` | `nodemon index.js` — รีสตาร์ตเมื่อไฟล์เปลี่ยน |
-| `npm start` | `node index.js` — รันตรง ๆ |
+| `npm run dev` | `nodemon index.js` — restart when files change |
+| `npm start` | `node index.js` — run directly |
 | `npm run build` | `chmod +x node_modules/.bin/prisma && node_modules/.bin/prisma generate && node_modules/.bin/prisma migrate deploy` |
-| `npm run db:push` | `prisma db push` — sync schema เข้า DB (ใช้ตอน dev) |
-| `npm run db:seed` | `node prisma/seed.js` — สร้าง ADMIN จาก env `SEED_ADMIN_*` (ถ้าไม่ตั้งจะข้าม) |
-| `npm run db:studio` | `prisma studio` — เปิด UI ดูข้อมูล |
+| `npm run db:push` | `prisma db push` — sync the schema to the database (for development) |
+| `npm run db:seed` | `node prisma/seed.js` — create an ADMIN from the `SEED_ADMIN_*` environment variables (skipped if unset) |
+| `npm run db:studio` | `prisma studio` — open the data browser UI |
 
-> `npm run build` เขียนไว้สำหรับ Linux/POSIX (`chmod`); บน Windows ให้รัน `npx prisma generate` และ `npx prisma migrate deploy` แทน
+> `npm run build` is written for Linux/POSIX (`chmod`); on Windows, run `npx prisma generate` and `npx prisma migrate deploy` instead.
 
-### Deploy (สรุป)
+### Deployment (summary)
 
-1. ตั้ง env `DATABASE_URL`, `JWT_SECRET`, `CLIENT_URL` (origin ของ frontend production) และ `PORT` (ถ้าผู้ให้บริการกำหนด)
-2. Build: `npm run build` (generate client + `prisma migrate deploy`); Start: `npm start`
-3. Host ต้องรองรับ WebSocket สำหรับ Socket.IO
-4. ตั้ง `VITE_API_URL` / `VITE_SOCKET_URL` ฝั่ง [QueueLab-Web](https://github.com/pp-2005/QueueLab-Web) ให้ชี้มาที่ URL ของ API นี้
+1. Set `DATABASE_URL`, `JWT_SECRET`, `CLIENT_URL` (the production frontend origin), and `PORT` (if required by the host).
+2. Build: `npm run build` (generate the client + `prisma migrate deploy`); start: `npm start`.
+3. The host must support WebSocket for Socket.IO.
+4. Set `VITE_API_URL` / `VITE_SOCKET_URL` in [QueueLab-Web](https://github.com/pp-2005/QueueLab-Web) to point at this API's URL.
 
-## โครงสร้างโปรเจกต์
+## Project structure
 
 ```text
 QueueLab-API/
@@ -128,13 +128,13 @@ QueueLab-API/
 │  └─ scores.js             # scores: direct/from-queue/my/by student/update/delete
 ├─ utils/
 │  ├─ prisma.js             # PrismaClient + PrismaPg adapter
-│  ├─ mail.js               # helper อีเมลเดิม (ไม่ถูก import ที่ไหน)
-│  └─ date.js               # helper วันที่เดิม (ไม่ถูก import ที่ไหน)
+│  ├─ mail.js               # legacy email helper (not imported anywhere)
+│  └─ date.js               # legacy date helper (not imported anywhere)
 ├─ prisma/
 │  ├─ schema.prisma         # models: User, Session, QueueEntry, Score + enums
-│  ├─ seed.js               # seed ADMIN จาก SEED_ADMIN_* (ไม่มีรหัสผ่านในไฟล์)
+│  ├─ seed.js               # seed ADMIN from SEED_ADMIN_* (no password in the file)
 │  └─ migrations/           # 20260513195051_init/migration.sql
-├─ prisma.config.ts         # config ของ Prisma 7 (schema, datasource, seed)
+├─ prisma.config.ts         # Prisma 7 config (schema, datasource, seed)
 ├─ package.json
 ├─ .env.example
 ├─ SETUP.md
@@ -143,99 +143,99 @@ QueueLab-API/
 
 ## REST API
 
-- Base URL: `http://localhost:4000/api` (ทุก path ด้านล่างต่อจาก `/api`)
-- ส่ง token: `Authorization: Bearer <token>` (payload: `id`, `role`, `name`, `studentId`; อายุ 7 วัน)
-- สิทธิ์: `login` = ต้องมี token ที่ถูกต้อง (`requireAuth`) · `ADMIN` = token + `role === 'ADMIN'` (`requireAdmin`) · `public` = ไม่ต้องมี token
-- Error โดยทั่วไปเป็น JSON `{ "message": "..." }` (ข้อความภาษาไทย) พร้อม status `400 / 401 / 403 / 404 / 409 / 500`
+- Base URL: `http://localhost:4000/api` (every path below is relative to `/api`).
+- Send the token as `Authorization: Bearer <token>` (payload: `id`, `role`, `name`, `studentId`; valid for 7 days).
+- Access: `login` = valid token required (`requireAuth`) · `ADMIN` = token + `role === 'ADMIN'` (`requireAdmin`) · `public` = no token needed.
+- Errors are generally JSON `{ "message": "..." }` (messages are in Thai) with status `400 / 401 / 403 / 404 / 409 / 500`.
 
 ### Auth
 
-| Method | Endpoint | สิทธิ์ | รายละเอียด |
+| Method | Endpoint | Access | Details |
 | --- | --- | --- | --- |
-| `POST` | `/auth/login` | public | body `{ identifier, password }`; `identifier` = รหัสนักศึกษา หรืออีเมล; สำเร็จคืน `{ token, user }` |
-| `GET` | `/auth/me` | login | คืน user ปัจจุบันจาก Bearer token: `{ id, name, studentId, email, role }` |
+| `POST` | `/auth/login` | public | body `{ identifier, password }`; `identifier` is a student ID or email; on success returns `{ token, user }` |
+| `GET` | `/auth/me` | login | returns the current user from the Bearer token: `{ id, name, studentId, email, role }` |
 
 ### Users
 
-| Method | Endpoint | สิทธิ์ | รายละเอียด |
+| Method | Endpoint | Access | Details |
 | --- | --- | --- | --- |
-| `GET` | `/users` | ADMIN | รายชื่อผู้ใช้ทั้งหมด (ไม่คืน `password`) เรียง `createdAt` desc |
-| `POST` | `/users` | ADMIN | body `{ studentId, name, email, password, role?, group? }` — `role` เป็น `ADMIN` ได้ถ้าส่งมา; hash password ด้วย bcrypt |
-| `POST` | `/users/bulk` | ADMIN | body `{ users: BulkUserRow[] }` — สร้าง `STUDENT` ใหม่ทีละคน; คืน `{ created, results, errors }`; ถ้าไม่ส่ง `password` จะใช้ `studentId` เป็นรหัสผ่านเริ่มต้น |
-| `PATCH` | `/users/:id` | login | `ADMIN` แก้ผู้ใช้คนใดก็ได้ (`name`, `email`, `role`, `isActive`, `password`, `group`; ไม่แก้ `studentId`) · ผู้ใช้ทั่วไปแก้ได้เฉพาะบัญชีตัวเอง และเฉพาะ `name`/`email`/`password` — ส่ง `role`/`isActive`/`group` มาเองจะได้ `403` |
-| `DELETE` | `/users/:id` | ADMIN | ลบผู้ใช้; ลบตัวเองไม่ได้ (`400`) |
-| `GET` | `/users/groups` | ADMIN | รายชื่อกลุ่ม (distinct) ของ `STUDENT` ที่ `isActive` |
-| `GET` | `/users/group/:group` | ADMIN | นักศึกษา (`STUDENT`, `isActive`) ในกลุ่มนั้น เรียง `studentId` |
-| `GET` | `/users/:studentId/scores` | ADMIN | คะแนนของนักเรียน — **path param เป็น `studentId` จริง** (เช่น `65010001`) |
+| `GET` | `/users` | ADMIN | all users (never returns `password`), ordered by `createdAt` desc |
+| `POST` | `/users` | ADMIN | body `{ studentId, name, email, password, role?, group? }` — `role` can be `ADMIN` if supplied; the password is hashed with bcrypt |
+| `POST` | `/users/bulk` | ADMIN | body `{ users: BulkUserRow[] }` — creates new `STUDENT` accounts one at a time; returns `{ created, results, errors }`; if `password` is omitted, `studentId` becomes the initial password |
+| `PATCH` | `/users/:id` | login | an `ADMIN` can edit any user (`name`, `email`, `role`, `isActive`, `password`, `group`; not `studentId`) · regular users can edit only their own account and only `name`/`email`/`password` — sending `role`/`isActive`/`group` returns `403` |
+| `DELETE` | `/users/:id` | ADMIN | delete a user; deleting yourself is not allowed (`400`) |
+| `GET` | `/users/groups` | ADMIN | distinct group values of `STUDENT` accounts where `isActive` is true |
+| `GET` | `/users/group/:group` | ADMIN | `STUDENT` accounts that are `isActive` in that group, ordered by `studentId` |
+| `GET` | `/users/:studentId/scores` | ADMIN | a student's scores — **the path parameter is the actual `studentId`** (e.g. `65010001`) |
 
 ### Sessions
 
-| Method | Endpoint | สิทธิ์ | รายละเอียด |
+| Method | Endpoint | Access | Details |
 | --- | --- | --- | --- |
-| `POST` | `/sessions` | ADMIN | สร้างเซสชันใหม่ (`isOpen: true`) → emit `session:opened` |
-| `GET` | `/sessions` | ADMIN | รายการทั้งหมด เรียง `createdAt` desc พร้อม `queue` และ `openedBy` |
-| `GET` | `/sessions/open` | login | เซสชันที่เปิดอยู่ล่าสุด (หรือ `null`) — ใช้ใน StudentDashboard |
-| `GET` | `/sessions/:id` | login | เซสชันเดียว พร้อม `queue`, `user`, `calledBy`, `score` — `ADMIN` ดูได้ทุกเซสชัน, `STUDENT` ดูได้เฉพาะเซสชันที่เปิดอยู่ (ปิดแล้วได้ `403`) |
-| `PATCH` | `/sessions/:id/close` | ADMIN | คิว `WAITING`/`CALLED` → `CANCELLED` แล้วตั้ง `isOpen: false` → emit `session:closed` |
-| `DELETE` | `/sessions/:id` | ADMIN | ลบเซสชัน (queue entries ถูกลบตาม `onDelete: Cascade`) — ไม่มี event แจ้ง |
+| `POST` | `/sessions` | ADMIN | create a new session (`isOpen: true`) → emit `session:opened` |
+| `GET` | `/sessions` | ADMIN | all sessions, ordered by `createdAt` desc, with `queue` and `openedBy` |
+| `GET` | `/sessions/open` | login | the most recent open session (or `null`) — used by StudentDashboard |
+| `GET` | `/sessions/:id` | login | one session with `queue`, `user`, `calledBy`, `score` — `ADMIN` can view any session; `STUDENT` can view only an open session (closed returns `403`) |
+| `PATCH` | `/sessions/:id/close` | ADMIN | queues in `WAITING`/`CALLED` → `CANCELLED`, then `isOpen: false` → emit `session:closed` |
+| `DELETE` | `/sessions/:id` | ADMIN | delete a session (queue entries are removed via `onDelete: Cascade`) — no event |
 
 ### Queue
 
-| Method | Endpoint | สิทธิ์ | รายละเอียด |
+| Method | Endpoint | Access | Details |
 | --- | --- | --- | --- |
-| `POST` | `/queue` | login | body `{ sessionId, chapter }` → สร้าง `WAITING`, ออก `queueNumber` ถัดไป; `404` ไม่พบ session, `409` session ปิด หรือมีคิวบทเดียวกันค้างอยู่; emit `queue:created` |
-| `GET` | `/queue/my` | login | คิวของตัวเองเฉพาะ `WAITING`/`CALLED` เรียง `createdAt` desc |
-| `GET` | `/queue/session/:sessionId` | ADMIN | ทุกคิวในเซสชัน เรียง `queueNumber` asc |
-| `PATCH` | `/queue/:id/call` | ADMIN | `WAITING` → `CALLED`, บันทึก `calledAt`/`calledById`; ถ้าผู้เรียกมีคิว `CALLED` ค้างในเซสชันนั้น → `400`; ถ้าคิวไม่ใช่ `WAITING` → `409`; emit `queue:statusChanged` |
-| `PATCH` | `/queue/:id/uncall` | ADMIN | `CALLED` → `WAITING`, `calledAt: null` (เลขคิวยังเท่าเดิม); `409` ถ้าไม่ใช่ `CALLED`; emit `queue:statusChanged` |
-| `PATCH` | `/queue/:id/done` | ADMIN | ตั้ง `DONE` + `doneAt` โดยไม่สร้างคะแนน; emit `queue:statusChanged` |
-| `PATCH` | `/queue/:id/cancel` | login (เจ้าของ/ADMIN) | ตั้ง `CANCELLED`; `403` ถ้าไม่ใช่เจ้าของและไม่ใช่ ADMIN; emit `queue:statusChanged` |
-| `DELETE` | `/queue/:id` | ADMIN | ลบคิวออกจากฐานข้อมูล; emit `queue:deleted` |
+| `POST` | `/queue` | login | body `{ sessionId, chapter }` → creates a `WAITING` entry with the next `queueNumber`; `404` if session not found, `409` if the session is closed or the user already has a pending queue for the same chapter; emit `queue:created` |
+| `GET` | `/queue/my` | login | the caller's own queues in `WAITING`/`CALLED` only, ordered by `createdAt` desc |
+| `GET` | `/queue/session/:sessionId` | ADMIN | all queues in a session, ordered by `queueNumber` asc |
+| `PATCH` | `/queue/:id/call` | ADMIN | `WAITING` → `CALLED`, records `calledAt`/`calledById`; returns `400` if the caller already has a `CALLED` queue pending in that session; `409` if the queue is not `WAITING`; emit `queue:statusChanged` |
+| `PATCH` | `/queue/:id/uncall` | ADMIN | `CALLED` → `WAITING`, `calledAt: null` (queue number stays the same); `409` if not `CALLED`; emit `queue:statusChanged` |
+| `PATCH` | `/queue/:id/done` | ADMIN | sets `DONE` + `doneAt` without creating a score; emit `queue:statusChanged` |
+| `PATCH` | `/queue/:id/cancel` | login (owner/ADMIN) | sets `CANCELLED`; `403` if the caller is neither the owner nor an ADMIN; emit `queue:statusChanged` |
+| `DELETE` | `/queue/:id` | ADMIN | delete the queue from the database; emit `queue:deleted` |
 
 ### Scores
 
-| Method | Endpoint | สิทธิ์ | รายละเอียด |
+| Method | Endpoint | Access | Details |
 | --- | --- | --- | --- |
-| `POST` | `/scores` | ADMIN | body `{ studentId, chapter, score, feedback? }` — `studentId` = **`User.id`**; clamp 0–10; ถ้ามีคะแนนของนักเรียนคนนี้ในบทนี้แล้วจะ update; emit `score:issued` |
-| `POST` | `/scores/from-queue/:queueId` | ADMIN | body `{ score, feedback? }` — สร้าง/อัปเดต `Score` ของคิวนั้นแล้วตั้งคิวเป็น `DONE` ใน transaction เดียวกัน; emit `queue:statusChanged` (room) + `score:issued`; คืน `Score` |
-| `GET` | `/scores/my` | login | คะแนนของตัวเอง เรียง `gradedAt` desc |
-| `GET` | `/scores/student/:studentId` | ADMIN | คะแนนของนักเรียน — **path param เป็น `User.id`** (ไม่ใช่รหัสนักศึกษา) |
-| `PATCH` | `/scores/:id` | ADMIN | แก้ `score` (clamp 0–10) และ/หรือ `feedback`; emit `score:issued` |
-| `DELETE` | `/scores/:id` | ADMIN | ลบคะแนน — ไม่มี event แจ้ง |
+| `POST` | `/scores` | ADMIN | body `{ studentId, chapter, score, feedback? }` — `studentId` is **`User.id`**; clamped to 0–10; if this student already has a score for this chapter, it is updated; emit `score:issued` |
+| `POST` | `/scores/from-queue/:queueId` | ADMIN | body `{ score, feedback? }` — creates/updates the `Score` for that queue and marks the queue `DONE` in the same transaction; emit `queue:statusChanged` (room) + `score:issued`; returns the `Score` |
+| `GET` | `/scores/my` | login | the caller's own scores, ordered by `gradedAt` desc |
+| `GET` | `/scores/student/:studentId` | ADMIN | a student's scores — **the path parameter is `User.id`** (not the student ID) |
+| `PATCH` | `/scores/:id` | ADMIN | update `score` (clamped to 0–10) and/or `feedback`; emit `score:issued` |
+| `DELETE` | `/scores/:id` | ADMIN | delete a score — no event |
 
 ### Health
 
-| Method | Endpoint | สิทธิ์ | รายละเอียด |
+| Method | Endpoint | Access | Details |
 | --- | --- | --- | --- |
-| `GET` | `/health` | public | `{ "ok": true }` — ใช้เช็กว่า server ยังทำงาน |
+| `GET` | `/health` | public | `{ "ok": true }` — can be used to check that the server is running |
 
 ## Socket.IO
 
-- Server ใช้ HTTP server เดียวกับ Express (`index.js`); CORS origin = `CLIENT_URL`
-- Client เชื่อมที่ origin ของ API แล้ว emit `join:session` เพื่อเข้าห้อง `session:<sessionId>`
-- **ไม่มีการ authenticate บน Socket.IO connection** — ใครต่อได้ก็เข้า room ได้ (ดูข้อควรระวัง)
-- ไม่มี handler ของ `leave:session` ฝั่ง server; client แค่หลุดจากห้องเองตอน disconnect
+- The server uses the same HTTP server as Express (`index.js`); CORS origin = `CLIENT_URL`.
+- A client connects to the API origin and emits `join:session` to enter room `session:<sessionId>`.
+- **Socket.IO connections are not authenticated** — anyone who can connect can join any room (see Caveats).
+- There is no server handler for `leave:session`; the client simply leaves the room when it disconnects.
 
 **Client → Server**
 
-| Event | Payload | ผล |
+| Event | Payload | Effect |
 | --- | --- | --- |
-| `join:session` | `sessionId` (string) | เข้าห้อง `session:<sessionId>` — รับ event ของคิวในเซสชันนั้น |
+| `join:session` | `sessionId` (string) | joins room `session:<sessionId>` — receives queue events for that session |
 
 **Server → Client**
 
-| Event | ส่งไปที่ | Payload | Trigger |
+| Event | Sent to | Payload | Trigger |
 | --- | --- | --- | --- |
-| `session:opened` | ทุก client | `session` | `POST /api/sessions` |
-| `session:closed` | ทุก client | `session` (พร้อม queue) | `PATCH /api/sessions/:id/close` |
+| `session:opened` | all clients | `session` | `POST /api/sessions` |
+| `session:closed` | all clients | `session` (with queues) | `PATCH /api/sessions/:id/close` |
 | `queue:created` | room `session:<id>` | `{ sessionId, queue }` | `POST /api/queue` |
 | `queue:statusChanged` | room `session:<id>` | `{ sessionId, queue }` | `call`, `uncall`, `done`, `cancel`, `POST /scores/from-queue/:queueId` |
 | `queue:deleted` | room `session:<id>` | `{ sessionId, queueId }` | `DELETE /api/queue/:id` |
-| `score:issued` | ทุก client | `{ studentId, score }` | `POST /api/scores`, `POST /api/scores/from-queue/:queueId`, `PATCH /api/scores/:id` |
+| `score:issued` | all clients | `{ studentId, score }` | `POST /api/scores`, `POST /api/scores/from-queue/:queueId`, `PATCH /api/scores/:id` |
 
-> **ยังไม่ได้ emit:** `session:updated`, `session:deleted` (frontend มี listener แต่ backend ยังไม่ส่ง) · `DELETE /sessions/:id` และ `DELETE /scores/:id` ไม่มี event
+> **Not emitted yet:** `session:updated`, `session:deleted` (the frontend listens for them, but the backend does not send them) · `DELETE /sessions/:id` and `DELETE /scores/:id` have no event.
 
-## โมเดลข้อมูล
+## Data model
 
 ```mermaid
 erDiagram
@@ -248,71 +248,71 @@ erDiagram
     QUEUE_ENTRY |o--o| SCORE : "score (queueEntryId)"
 ```
 
-| Model → table | ฟิลด์สำคัญ | ข้อจำกัด / ความสัมพันธ์ |
+| Model → table | Key fields | Constraints / relationships |
 | --- | --- | --- |
 | `User` → `users` | `id` (cuid), `studentId`, `name`, `email`, `password` (bcrypt hash), `role` (`ADMIN`/`STUDENT`, default `STUDENT`), `group?`, `isActive` (default `true`), `createdAt`, `updatedAt` | `studentId` unique, `email` unique |
-| `Session` → `sessions` | `id`, `isOpen` (default `true`), `openedById`, `createdAt`, `updatedAt` | `openedBy` → `User`; มี `queue[]` |
-| `QueueEntry` → `queue_entries` | `id`, `sessionId`, `userId`, `chapter` (Int), `queueNumber` (Int), `status` (default `WAITING`), `calledAt?`, `doneAt?`, `createdAt`, `calledById?` | unique `(sessionId, queueNumber)`; `session` onDelete Cascade; `score?` แบบ one-to-one |
+| `Session` → `sessions` | `id`, `isOpen` (default `true`), `openedById`, `createdAt`, `updatedAt` | `openedBy` → `User`; has `queue[]` |
+| `QueueEntry` → `queue_entries` | `id`, `sessionId`, `userId`, `chapter` (Int), `queueNumber` (Int), `status` (default `WAITING`), `calledAt?`, `doneAt?`, `createdAt`, `calledById?` | unique `(sessionId, queueNumber)`; `session` onDelete Cascade; `score?` is one-to-one |
 | `Score` → `scores` | `id`, `studentId`, `gradedById`, `chapter`, `score` (Int), `maxScore` (default 10), `feedback?`, `queueEntryId?` (unique), `gradedAt`, `updatedAt` | `student` → `User`, `gradedBy` → `User`; `queueEntry` → `QueueEntry` |
 
-Enums: `Role = ADMIN | STUDENT` · `QueueStatus = WAITING | CALLED | DONE | CANCELLED` (ชื่อคอลัมน์ใน DB เป็น snake_case ผ่าน `@map` / `@@map`)
+Enums: `Role = ADMIN | STUDENT` · `QueueStatus = WAITING | CALLED | DONE | CANCELLED` (database column names are snake_case via `@map` / `@@map`).
 
-## กติกาที่ server บังคับ
+## Rules enforced by the server
 
-- **เลขคิว:** `queueNumber = max + 1` ต่อเซสชัน (คำนวณใน transaction), มี unique `(sessionId, queueNumber)` กันซ้ำ
-- **ต่อคิวซ้ำ:** ปฏิเสธเมื่อมีคิว `WAITING`/`CALLED` ของ (`sessionId`, `userId`, `chapter`) เดิมอยู่แล้ว — คนละบทในเซสชันเดียวกันต่อได้ (frontend เป็นคนจำกัดให้ 1 คิวจริง ๆ)
-- **เรียกคิว:** ทำใน `prisma.$transaction` — ต้องเป็น `WAITING`, TA หนึ่งคนมีคิว `CALLED` ได้ครั้งละ 1 คิวในเซสชันนั้น
-- **ปิดเซสชัน:** คิว `WAITING`/`CALLED` ถูกเปลี่ยนเป็น `CANCELLED`; ไม่มี endpoint เปิดเซสชันเดิมซ้ำ
-- **ให้คะแนน:** ค่า score ถูก clamp เป็น 0–10; `from-queue` เขียน `Score` และเปลี่ยนคิวเป็น `DONE` ใน transaction เดียวกัน
-- **ไม่ตรวจ deadline ฝั่ง server:** การเช็ก deadline และ “ต่อคิวได้ทีละบท” เป็น logic ของ frontend เท่านั้น
-- **JWT:** อายุ 7 วัน; ไม่มี refresh token/revocation; ผู้ใช้ต้อง `isActive: true` จึง login ได้
+- **Queue numbers:** `queueNumber = max + 1` per session (calculated in a transaction), with a unique `(sessionId, queueNumber)` constraint to prevent duplicates.
+- **Duplicate queueing:** rejected when a `WAITING`/`CALLED` queue already exists for the same (`sessionId`, `userId`, `chapter`) — a user may queue for different chapters in the same session (the frontend is what actually limits a user to one queue).
+- **Calling a queue:** runs in `prisma.$transaction` — the queue must be `WAITING`, and one TA can have at most one `CALLED` queue in that session at a time.
+- **Closing a session:** `WAITING`/`CALLED` queues become `CANCELLED`; there is no endpoint to reopen an existing session.
+- **Grading:** the score is clamped to 0–10; `from-queue` writes the `Score` and marks the queue `DONE` in the same transaction.
+- **No server-side deadline checks:** checking deadlines and "one chapter queue at a time" are frontend logic only.
+- **JWT:** valid for 7 days; no refresh token or revocation; a user must have `isActive: true` to log in.
 
-## การแก้ไขความปลอดภัยล่าสุด (2026-12-25)
+## Recent security fixes (2026-12-25)
 
-- ลบรหัสผ่าน ADMIN ที่ hard-code ออกจาก `prisma/seed.js` — seed อ่านจาก `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_ADMIN_NAME`, `SEED_ADMIN_STUDENT_ID` และไม่มีค่าเริ่มต้นของรหัสผ่าน; `SETUP.md` ไม่แสดงบัญชี/รหัสผ่านเริ่มต้นอีก
-- `PATCH /api/users/:id` — เพิ่มการตรวจสิทธิ์: ผู้ใช้ทั่วไปแก้ได้เฉพาะบัญชีตัวเองและเฉพาะ `name`/`email`/`password`; การแก้ `role`/`isActive`/`group` ต้องเป็น `ADMIN`
-- `GET /api/sessions/:id` — `STUDENT` ดูได้เฉพาะเซสชันที่เปิดอยู่; เซสชันที่ปิดแล้วได้ `403` (ADMIN ยังดูได้ทุกเซสชัน)
-- ลบ `error`/`stack` ที่หลุดใน response ของ `POST /api/sessions` และเอา debug `console.log` ออก (`routes/sessions.js`, `utils/prisma.js`)
-- Untrack `node_modules/` (`git rm -r --cached node_modules`) + เพิ่ม `.gitignore` ที่มี `node_modules/`, `.env`, `.env.*`, `!.env.example` — ไฟล์ยังอยู่บนดิสก์และ `.env` ยังไม่ถูก track เหมือนเดิม
-- **History rewrite:** ลบ `node_modules/` ออกจากทุก commit และ redact รหัสผ่าน/ข้อมูลบัญชีเดิมใน `prisma/seed.js` ทุกเวอร์ชัน — hash ของทุก commit เปลี่ยน และ 3 commits ที่มีเฉพาะการเปลี่ยนแปลงของ `node_modules` ถูกตัดออก (ดู “ประวัติการพัฒนา” ด้านล่าง)
+- Removed the hard-coded ADMIN password from `prisma/seed.js` — seeding reads `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_ADMIN_NAME`, and `SEED_ADMIN_STUDENT_ID`, with no default password; `SETUP.md` no longer shows default accounts or passwords.
+- `PATCH /api/users/:id` — added authorization checks: regular users can only modify their own account and only `name`/`email`/`password`; modifying `role`/`isActive`/`group` requires `ADMIN`.
+- `GET /api/sessions/:id` — `STUDENT` can only view open sessions; a closed session returns `403` (ADMIN can still view every session).
+- Removed `error`/`stack` leakage from the `POST /api/sessions` response and removed debug `console.log` calls (`routes/sessions.js`, `utils/prisma.js`).
+- Untracked `node_modules/` (`git rm -r --cached node_modules`) and added `.gitignore` entries for `node_modules/`, `.env`, `.env.*`, `!.env.example` — the files remain on disk and `.env` was never tracked.
+- **History rewrite:** removed `node_modules/` from every commit and redacted old passwords/account data in every version of `prisma/seed.js` — every commit hash changed, and 3 commits that only changed `node_modules` were pruned (see "Development history" below).
 
-> การแก้เหล่านี้เผยแพร่บน `main` และ `dev` แล้ว ประวัติเดิมถูกแทนที่ด้วย rewritten history
+> These fixes are published on `main` and `dev`; the previous history was replaced with the rewritten history.
 
-## ข้อควรระวังและงานที่ควรทำต่อ
+## Caveats and next steps
 
-- **ข้อมูลรับรองจาก seed เดิม:** history ปัจจุบัน redact แล้ว แต่ประวัติเดิมเคยอยู่บน public repo จึงควรเปลี่ยนรหัสผ่านของ ADMIN และบัญชีตัวอย่างที่เคย seed ในฐานข้อมูลจริง (ถ้าเคยใช้งาน) และตรวจสอบประวัติการเข้าถึง — history rewrite ใช้แทนการ rotate รหัสผ่านไม่ได้ และ GitHub อาจเก็บ object เก่าชั่วคราวหลัง force push
-- **`node_modules`:** ไม่ได้ถูก track ใน history ปัจจุบันแล้ว (`.git` เหลือ ~0.16 MB) — หลัง clone ให้รัน `npm install` ตามคู่มือด้านบน
-- **Socket.IO ไม่มี auth:** ต่อได้ทุก client และ `join:session` ได้ทุก session id (ยังไม่ได้แก้)
-- **`POST /api/users/bulk`:** ถ้าไม่ส่ง `password` จะใช้ `studentId` เป็นรหัสผ่านเริ่มต้น (เดาง่าย) และเป็น create-only — ควรบังคับนโยบายรหัสผ่านที่แข็งแรง
-- **ความไม่ตรงกันกับ frontend:** `POST /users/bulk` คืน `{ created, results, errors }` ไม่มี `updated` (แต่ UI แสดง `updated`), `GET /queue/my` คืนเฉพาะ `WAITING`/`CALLED` (UI มี logic สำหรับ `CANCELLED` ที่จะไม่ได้รับข้อมูล), `session:updated`/`session:deleted` ไม่ถูก emit
-- **ยังไม่มี automated tests, validation layer (เช่น zod), rate limiting** และไม่มี logging/monitoring ที่เป็นระบบ; ไม่มี refresh token/revocation (JWT อายุ 7 วัน)
-- **โค้ด legacy:** `utils/mail.js`, `utils/date.js` ไม่ได้ถูก import ในโค้ดปัจจุบัน (เป็นของโมเดล booking เดิม)
+- **Credentials from the original seed:** the current history is redacted, but the old history was once public. Change the passwords of any ADMIN and sample accounts that were seeded into a real database (if ever used) and review access logs — rewriting history is not a substitute for rotating passwords, and GitHub may temporarily retain old objects after a force push.
+- **`node_modules`:** it is no longer tracked in the current history (`.git` is about 0.16 MB) — after cloning, run `npm install` as shown above.
+- **Socket.IO has no auth:** any client can connect and `join:session` for any session id (not fixed yet).
+- **`POST /api/users/bulk`:** if `password` is omitted, `studentId` is used as the initial password (easily guessed), and the endpoint is create-only — enforce a stronger password policy.
+- **Frontend mismatches:** `POST /users/bulk` returns `{ created, results, errors }` with no `updated` (the UI displays `updated`); `GET /queue/my` returns only `WAITING`/`CALLED` (the UI has handling for `CANCELLED` that never receives data); `session:updated`/`session:deleted` are not emitted.
+- **Still missing:** automated tests, a validation layer (e.g. zod), rate limiting, and structured logging/monitoring; there is no refresh token or revocation (JWTs last 7 days).
+- **Legacy code:** `utils/mail.js` and `utils/date.js` are not imported anywhere in the current code (they belong to the earlier booking model).
 
-## ประวัติการพัฒนา (จาก `git log`)
+## Development history (from `git log`)
 
-`main` หลัง history rewrite (2026-12-25) มี 34 commits ยุค 5–21 พ.ค. 2026 + commits วันที่ 2026-12-25 — ผู้พัฒนาหลัก pp-2005 และ Pitchaa
+After the 2026-12-25 history rewrite, `main` has 34 commits from 5–21 May 2026 + commits dated 25 December 2026 — main developers: pp-2005 and Pitchaa.
 
-| ช่วงเวลา | Commit ตัวอย่าง | สรุป |
+| Period | Example commits | Summary |
 | --- | --- | --- |
-| 5 พ.ค. 2026 | `c9216fc` … `8ecb1c5` | เริ่มโปรเจกต์ Express + Prisma + PostgreSQL, `middleware/auth.js`, routes ของ auth/booking/session/user, `prisma/seed.js`, `.env.example`, `SETUP.md`; เพิ่ม `chapter`/`feedback` ให้ booking |
-| 6 พ.ค. 2026 | `fdbae81`, `011c99d` | เพิ่ม admin setup route ชั่วคราว + realtime notifications; เพิ่ม skip booking |
-| 13 พ.ค. 2026 | `61452be` … `0bbe441`, merge `6f6bde7` | **เปลี่ยน schema ใหม่:** `queue_entries` + `scores`, ลบ `routes/bookings.js`, เพิ่ม `routes/queues.js` และ `routes/scores.js`, อัปเดต sessions/users, seed ADMIN 6 คน, ลบ admin setup route; merge `dev` เข้า `main` |
-| 14 พ.ค. 2026 | `6cd5fab` … `cefd41d` | ปรับ seed/migration config, build script; commit `cefd41d` ปลด `requireAdmin` ของ `PATCH /users/:id` |
-| 15 พ.ค. 2026 | `e6ce15b`, `2d6107e` | ปิด session → ยกเลิกคิว WAITING/CALLED + เพิ่ม logging |
-| 21 พ.ค. 2026 | `799cb5d` … `2e795af` | refactor การ init Prisma client, ปรับ error handling ของ close route, debug logging, แก้ close route ให้ใช้ `queueEntry` |
-| 25 ธ.ค. 2026 | `0b9ead9` และ commit เอกสารถัดมา | README ใหม่, security hardening, history rewrite |
+| 5 May 2026 | `c9216fc` … `8ecb1c5` | Started the project with Express + Prisma + PostgreSQL, `middleware/auth.js`, auth/booking/session/user routes, `prisma/seed.js`, `.env.example`, and `SETUP.md`; added `chapter`/`feedback` to bookings |
+| 6 May 2026 | `fdbae81`, `011c99d` | Added a temporary admin setup route + realtime notifications; added booking skipping |
+| 13 May 2026 | `61452be` … `0bbe441`, merge `6f6bde7` | **New schema:** `queue_entries` + `scores`; removed `routes/bookings.js`, added `routes/queues.js` and `routes/scores.js`, updated sessions/users, seeded 6 ADMIN accounts, removed the admin setup route; merged `dev` into `main` |
+| 14 May 2026 | `6cd5fab` … `cefd41d` | Adjusted seed/migration config and the build script; commit `cefd41d` removed `requireAdmin` from `PATCH /users/:id` |
+| 15 May 2026 | `e6ce15b`, `2d6107e` | Closing a session cancels WAITING/CALLED queues + added logging |
+| 21 May 2026 | `799cb5d` … `2e795af` | Refactored Prisma client initialization, improved error handling on the close route, added debug logging, fixed the close route to use `queueEntry` |
+| 25 Dec 2026 | `0b9ead9` and the following docs commits | New README, security hardening, history rewrite |
 
-- หลัง rewrite: `main` = `0b9ead9` + commit เอกสาร; `dev` = `0bbe441` (rewritten) และถูก merge เข้า `main` ผ่าน `6f6bde7`
-- **History rewrite 2026-12-25:** ลบ `node_modules` ออกจากทุก commit และ redact รหัสผ่าน/ข้อมูลบัญชีใน `prisma/seed.js` ทุกเวอร์ชัน — hash ของทุก commit เปลี่ยน; 3 commits เดิมที่มีการเปลี่ยนแปลงเฉพาะ `node_modules` กลายเป็นว่างและถูกตัดออก (เหลือ 34 commits ยุค พ.ค. จากเดิม 37)
-- แนวคิดหลักของ commit รอบ 13 พ.ค. คือการย้ายจาก booking → queue + score (`8549daa feat: add queue management routes...`, `f998d46 feat: implement scores management routes...`)
+- After the rewrite: `main` = `0b9ead9` + documentation commits; `dev` = `0bbe441` (rewritten), merged into `main` via `6f6bde7`.
+- **History rewrite (2026-12-25):** removed `node_modules` from every commit and redacted passwords/account data in every version of `prisma/seed.js` — every commit hash changed; 3 original commits that only changed `node_modules` became empty and were pruned (leaving 34 commits from May, down from 37).
+- The core idea of the 13 May commits was moving from booking → queue + score (`8549daa feat: add queue management routes...`, `f998d46 feat: implement scores management routes...`).
 
-## การเชื่อมต่อกับ frontend
+## Frontend integration
 
-- Frontend: [QueueLab-Web](https://github.com/pp-2005/QueueLab-Web) — ตั้ง `VITE_API_URL` และ `VITE_SOCKET_URL` ชี้ origin ของ API นี้; ตั้ง `CLIENT_URL` ฝั่ง API ให้เป็น origin ของเว็บ
-- โค้ด frontend เรียกใช้ API ส่วนใหญ่ในตารางด้านบน (`services/api.ts`); รายละเอียด routing/socket events ดูใน README ของ frontend
-- **จุดที่ต้องระวังเรื่องพารามิเตอร์:** `GET /users/:studentId/scores` รับ `studentId` จริง แต่ `GET /scores/student/:studentId` และ `studentId` ใน body ของ `POST /scores` เป็น `User.id` (cuid)
-- Vite dev proxy ส่ง `/api` และ `/socket.io` (รวม WebSocket) จาก `http://localhost:5173` → `http://localhost:4000`
+- Frontend: [QueueLab-Web](https://github.com/pp-2005/QueueLab-Web) — set `VITE_API_URL` and `VITE_SOCKET_URL` to this API's origin; set `CLIENT_URL` on the API to the web app's origin.
+- The frontend calls most of the API endpoints in the tables above (`services/api.ts`); see the frontend README for routing and socket event details.
+- **Parameter gotcha:** `GET /users/:studentId/scores` takes the actual `studentId`, whereas `GET /scores/student/:studentId` and `studentId` in the `POST /scores` body are `User.id` (cuid).
+- The Vite dev proxy forwards `/api` and `/socket.io` (including WebSocket) from `http://localhost:5173` → `http://localhost:4000`.
 
 ---
 
-README นี้เรียบเรียงจากโค้ดและ `git log` หลัง history rewrite 2026-12-25 · อัปเดตสถานะการเผยแพร่ 29 ธ.ค. 2026
+This README was compiled from the code and `git log` after the 2026-12-25 history rewrite · Publication status updated 29 Dec 2026 · English translation 29 Dec 2026
